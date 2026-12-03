@@ -129,6 +129,66 @@ jobs:
           test "$(cat "$RUNNER_TEMP/artifact/path")" = "$LOCK"
           cmp "$RUNNER_TEMP/artifact/unsafe-budget.lock" "$RUNNER_TEMP/expected.lock"
 
+  real-geiger:
+    name: real-geiger (${{ matrix.analyzer }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - analyzer: cargo_geiger
+            project: tests/fixtures/cargo_geiger_workspace
+          - analyzer: go_geiger
+            project: tests/fixtures/go_geiger_module
+    env:
+      CARGO_GEIGER: 0.11.7
+      CARGO_GEIGER_SHA256: 3a21cd075983c6babf8a0f392113f917f319c9760656670ba1be4bc4ea985e3c
+      GO_GEIGER: v0.0.0-20200911015903-1ee0d49ac276
+      GO_VERSION: 1.26.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.analyzer }}
+      - run: cargo build
+      - name: Install cargo-geiger
+        if: matrix.analyzer == 'cargo_geiger'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/cargo-geiger" \
+            "https://github.com/geiger-rs/cargo-geiger/releases/download/cargo-geiger%40v$CARGO_GEIGER/cargo-geiger-x86_64-unknown-linux-gnu.bin"
+          echo "$CARGO_GEIGER_SHA256  $RUNNER_TEMP/bin/cargo-geiger" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/cargo-geiger"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.analyzer == 'go_geiger'
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - id: go-geiger-cache
+        if: matrix.analyzer == 'go_geiger'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/go-geiger
+          key: go-geiger-${{ env.GO_GEIGER }}-go${{ env.GO_VERSION }}-${{ runner.os }}
+      - name: Install go-geiger
+        if: matrix.analyzer == 'go_geiger' && steps.go-geiger-cache.outputs.cache-hit != 'true'
+        run: go install "github.com/jlauinger/go-geiger@$GO_GEIGER"
+      - name: Scan and compare with expected.json
+        working-directory: ${{ matrix.project }}
+        env:
+          ANALYZER: ${{ matrix.analyzer }}
+        run: |
+          "$GITHUB_WORKSPACE/target/debug/unsafe-budget" scan --analyzer "$ANALYZER" --format json > "$RUNNER_TEMP/scan.json"
+          jq -S '{analyzer_id, units, totals, parse_warnings: (.parse_warnings // [])}' "$RUNNER_TEMP/scan.json" > "$RUNNER_TEMP/actual.json"
+          cat "$RUNNER_TEMP/actual.json"
+          jq -e '.parse_warnings == []' "$RUNNER_TEMP/actual.json" > /dev/null || { echo "::error::parse warnings"; exit 1; }
+          jq -e '.units != [] and all(.units[]; .unsafe_count > 0)' "$RUNNER_TEMP/actual.json" > /dev/null || { echo "::error::no units, or a unit reads zero"; exit 1; }
+          diff -u expected.json "$RUNNER_TEMP/actual.json"
+
   sbom:
     uses: cyberwitchery/.github/.github/workflows/sbom.yml@64ffd6a08c3e9626a681c8be1c8ad056765f3b85 # main
     with:
@@ -161,7 +221,7 @@ jobs:
           fail_ci_if_error: false
 
   success:
-    needs: [fmt, clippy, test, doc, deny, coverage, unsafe-budget, action-lock, sbom]
+    needs: [fmt, clippy, test, doc, deny, coverage, unsafe-budget, action-lock, real-geiger, sbom]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -175,6 +235,7 @@ jobs:
              [[ "${{ needs.coverage.result }}" != "success" ]] ||
              [[ "${{ needs.unsafe-budget.result }}" != "success" ]] ||
              [[ "${{ needs.action-lock.result }}" != "success" ]] ||
+             [[ "${{ needs.real-geiger.result }}" != "success" ]] ||
              [[ "${{ needs.sbom.result }}" != "success" ]]; then
             echo "one or more jobs failed"
             exit 1
