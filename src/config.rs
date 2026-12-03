@@ -1,7 +1,7 @@
 use crate::error::{Error, Result};
 use crate::model::{ScanResult, Scope, Totals, Unit, UnitKind};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -257,6 +257,59 @@ impl Baseline {
             .map(|u| (u.name.as_str(), u.unsafe_count))
             .collect()
     }
+
+    /// how `new` differs from this lock. a unit one lock leaves out differs from one at 0.
+    pub fn diff(&self, new: &Baseline) -> LockDiff {
+        let differs = |old: &str, new: &str| (old != new).then(|| (old.into(), new.into()));
+        let (old_units, new_units) = (self.unit_map(), new.unit_map());
+        let names: BTreeSet<&str> = old_units.keys().chain(new_units.keys()).copied().collect();
+        LockDiff {
+            analyzer: differs(&self.analyzer_id, &new.analyzer_id),
+            scope: self.scope.diff_fields(&new.scope),
+            tool_version: differs(&self.tool_version, &new.tool_version),
+            units: names
+                .into_iter()
+                .filter_map(|name| {
+                    let (old, new) = (old_units.get(name).copied(), new_units.get(name).copied());
+                    (old != new).then(|| UnitChange {
+                        name: name.into(),
+                        old,
+                        new,
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
+/// how one lock differs from another: what `unsafe-budget lock-diff` reports.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LockDiff {
+    /// the old and the new analyzer id, when they differ.
+    pub analyzer: Option<(String, String)>,
+    /// how the new scope differs from the old one, one [`Scope::diff_fields`] line each.
+    pub scope: Vec<String>,
+    /// the old and the new tool version, when they differ.
+    pub tool_version: Option<(String, String)>,
+    /// the units whose count differs, by name.
+    pub units: Vec<UnitChange>,
+}
+
+impl LockDiff {
+    /// whether the locks come from different analyzers or scopes, so their counts do not compare.
+    pub fn is_incomparable(&self) -> bool {
+        self.analyzer.is_some() || !self.scope.is_empty()
+    }
+}
+
+/// a unit whose count differs between two locks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitChange {
+    pub name: String,
+    /// the count in the old lock, `None` when it does not list the unit.
+    pub old: Option<u64>,
+    /// the count in the new lock, `None` when it does not list the unit.
+    pub new: Option<u64>,
 }
 
 #[cfg(test)]

@@ -65,6 +65,7 @@ cargo unsafe-budget update
 | `check` | compare to baseline, exit 2 on violation |
 | `update` | write/update baseline from current scan |
 | `plugins` | list available analyzers |
+| `lock-diff` | compare two locks: exit 3 when unit counts differ, 4 when the analyzer or scope does |
 
 ### flags
 
@@ -84,6 +85,8 @@ unsafe-budget scan --timeout 300          # bound external analyzer/plugin subpr
 | 0 | success (or check passed) |
 | 1 | runtime error |
 | 2 | budget violation |
+| 3 | `lock-diff`: the unit counts differ |
+| 4 | `lock-diff`: the analyzer or scope differs |
 
 ## configuration
 

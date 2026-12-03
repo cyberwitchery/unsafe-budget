@@ -70,6 +70,27 @@ unsafe-budget plugins [--format json] [--config <path>]
 without `--config` it reads `unsafe-budget.toml` from the current directory,
 for the timeout that bounds each plugin's `--info` probe.
 
+### lock-diff
+
+compare two locks, e.g. the committed one and the one the github action
+uploads on a violation:
+
+```bash
+unsafe-budget lock-diff [--name-only] <OLD> <NEW>
+```
+
+prints the analyzer and scope fields that differ, the tool versions when they
+differ, and each unit whose count differs, with `-` for a lock that does not
+list it. `--name-only` prints only those units' names. both locks are read as
+`check` reads a lock, so key order and formatting do not matter and a
+`workspace_only = true` from 0.5 reads as `include_deps = false`. a lock
+written by a newer unsafe-budget is an error. exit codes:
+
+- 0: the unit counts match
+- 1: runtime error
+- 3: the unit counts differ
+- 4: the analyzer or scope differs
+
 ## configuration file
 
 `unsafe-budget.toml`:

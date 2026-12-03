@@ -8,46 +8,23 @@
 #   accept-unsafe.sh <pr>
 #
 # UNSAFE_BUDGET_LOCK_ARTIFACT names the artifact if the action's
-# `lock-artifact` input changed it.
+# `lock-artifact` input changed it. UNSAFE_BUDGET names the unsafe-budget binary
+# that compares the locks (default: the one on PATH); it must be at least as new
+# as the release that wrote them.
 set -euo pipefail
 
 name="${UNSAFE_BUDGET_LOCK_ARTIFACT:-unsafe-budget-lock}"
+bin="${UNSAFE_BUDGET:-unsafe-budget}"
 
 die() {
   echo "accept-unsafe: $*" >&2
   exit 1
 }
 
-# `name count` per unit, one line each, sorted by name.
-units() {
-  awk '
-    /^\[\[units\]\]/ { in_unit = 1; next }
-    /^\[/ { in_unit = 0 }
-    in_unit && /^name = / { gsub(/"/, "", $3); name = $3 }
-    in_unit && /^unsafe_count = / { print name, $3 }
-  ' "$1" | sort
-}
-
-# everything outside the unit counts but the tool version: analyzer, scope, with
-# `workspace_only = true` read as `include_deps = false`, as `check` reads it.
-header() {
-  awk '
-    /^tool_version = / { next }
-    /^\[/ { in_scope = $0 == "[scope]" }
-    in_scope && /^workspace_only = / { workspace_only = $3; next }
-    in_scope && /^include_deps = / { include_deps = $3; next }
-    { print }
-    /^\[totals\]/ { exit }
-    END { print "include_deps =", (include_deps == "true" && workspace_only != "true") ? "true" : "false" }
-  ' "$1"
-}
-
-tool_version() {
-  sed -n 's/^tool_version = "\(.*\)"$/\1/p' "$1"
-}
-
 pr="${1:-}"
 [ -n "$pr" ] || die "usage: accept-unsafe.sh <pr>"
+command -v "$bin" >/dev/null ||
+  die "$bin not found: install unsafe-budget (cargo install unsafe-budget) or set UNSAFE_BUDGET to its path"
 root="$(git rev-parse --show-toplevel)" || die "run this from a clone of the pull request's repo"
 cd "$root"
 
@@ -83,21 +60,26 @@ git worktree add --quiet --detach "$work/tree" "$sha"
 old="$work/tree/$lock"
 new="$work/lock/unsafe-budget.lock"
 [ -f "$old" ] || die "#$pr has no $lock"
-diff -q <(header "$old") <(header "$new") >/dev/null ||
-  die "the artifact's analyzer or scope differs from $lock, update it by hand"
-
-changes="$(join -a1 -a2 -e - -o 0,1.2,2.2 <(units "$old") <(units "$new") | awk '$2 != $3')"
-[ -n "$changes" ] || die "the artifact matches $lock, nothing to accept"
+status=0
+report="$("$bin" lock-diff "$old" "$new")" || status=$?
+case "$status" in
+  0) die "the artifact matches $lock, nothing to accept" ;;
+  3) ;;
+  4)
+    echo "$report" >&2
+    die "the artifact's analyzer or scope differs from $lock, update it by hand"
+    ;;
+  *) die "$bin could not compare the locks: it needs \`lock-diff\` and must be at least as new as the release that wrote the artifact's lock; install a newer unsafe-budget or set UNSAFE_BUDGET to one" ;;
+esac
+units="$("$bin" lock-diff --name-only "$old" "$new")" || [ $? = 3 ] || die "$bin could not list the changed units"
 
 echo "#$pr ($branch), $lock:"
-[ "$(tool_version "$old")" = "$(tool_version "$new")" ] ||
-  echo "  tool version $(tool_version "$old") -> $(tool_version "$new")"
-echo "$changes" | awk '{ printf "  %-30s %6s -> %s\n", $1, $2, $3 }'
+echo "  ${report//$'\n'/$'\n'  }"
 read -r -p "accept? [y/N] " answer </dev/tty
 [ "$answer" = y ] || die "not accepted"
 
 cp "$new" "$old"
-names="$(echo "$changes" | awk '{ print $1 }' | paste -sd, - | sed 's/,/, /g')"
+names="$(echo "$units" | paste -sd, - | sed 's/,/, /g')"
 git -C "$work/tree" commit --quiet -m "chore: accept $names unsafe in unsafe-budget lock" -- "$lock"
 git -C "$work/tree" push --quiet origin "HEAD:$branch"
 echo "pushed $(git -C "$work/tree" rev-parse --short HEAD) to $branch"
