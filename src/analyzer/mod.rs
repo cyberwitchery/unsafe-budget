@@ -39,6 +39,18 @@ pub const CARGO_GEIGER: &str = "cargo_geiger";
 pub const GO_GEIGER: &str = "go_geiger";
 pub const SARIF: &str = "sarif";
 
+type Constructor = fn() -> Box<dyn Analyzer>;
+
+/// the built-in analyzers: id, language and constructor.
+const BUILTINS: [(&str, &str, Constructor); 4] = [
+    (RUSTC_UNSAFE_LINT, "rust", || Box::new(rustc::RustcAnalyzer)),
+    (CARGO_GEIGER, "rust", || {
+        Box::new(cargo_geiger::CargoGeigerAnalyzer)
+    }),
+    (GO_GEIGER, "go", || Box::new(go_geiger::GoGeigerAnalyzer)),
+    (SARIF, "any", || Box::new(sarif::SarifAnalyzer)),
+];
+
 /// get an analyzer by ID.
 ///
 /// an ID that is not a built-in analyzer names a plugin in `search_path`, read
@@ -49,25 +61,20 @@ pub fn get_analyzer(
     search_path: Option<&OsStr>,
     timeout: Option<u64>,
 ) -> Result<Box<dyn Analyzer>> {
-    match id {
-        RUSTC_UNSAFE_LINT => Ok(Box::new(rustc::RustcAnalyzer)),
-        CARGO_GEIGER => Ok(Box::new(cargo_geiger::CargoGeigerAnalyzer)),
-        GO_GEIGER => Ok(Box::new(go_geiger::GoGeigerAnalyzer)),
-        SARIF => Ok(Box::new(sarif::SarifAnalyzer)),
-        _ => {
-            let plugins = plugin::discover_plugins(search_path, timeout);
-            if let Some(info) = plugins.iter().find(|p| p.id == id) {
-                if let Some(ref path) = info.path {
-                    return Ok(Box::new(plugin::PluginAnalyzer::new(
-                        info.id.clone(),
-                        info.language.clone(),
-                        path.clone(),
-                    )));
-                }
-            }
-            Err(Error::analyzer(id, format!("unknown analyzer: {}", id)))
+    if let Some((_, _, new)) = BUILTINS.iter().find(|(builtin, _, _)| *builtin == id) {
+        return Ok(new());
+    }
+    let plugins = plugin::discover_plugins(search_path, timeout);
+    if let Some(info) = plugins.iter().find(|p| p.id == id) {
+        if let Some(ref path) = info.path {
+            return Ok(Box::new(plugin::PluginAnalyzer::new(
+                info.id.clone(),
+                info.language.clone(),
+                path.clone(),
+            )));
         }
     }
+    Err(Error::analyzer(id, format!("unknown analyzer: {}", id)))
 }
 
 /// auto-detect analyzer based on project files.
@@ -81,11 +88,7 @@ pub fn detect_analyzer(opts: &ScanOpts) -> Result<Box<dyn Analyzer>> {
         return Ok(Box::new(go_geiger::GoGeigerAnalyzer));
     }
 
-    if dir.join("Cargo.toml").exists() {
-        return Ok(Box::new(rustc::RustcAnalyzer));
-    }
-
-    // no project marker found; fall back to rustc
+    // a Cargo.toml, or no project marker at all, means rustc
     Ok(Box::new(rustc::RustcAnalyzer))
 }
 
@@ -95,33 +98,15 @@ pub fn detect_analyzer(opts: &ScanOpts) -> Result<Box<dyn Analyzer>> {
 /// `timeout` (seconds) bounds each plugin's discovery probe; `None` leaves it
 /// unbounded.
 pub fn list_analyzers(search_path: Option<&OsStr>, timeout: Option<u64>) -> Vec<AnalyzerInfo> {
-    let mut analyzers = vec![
-        AnalyzerInfo {
-            id: RUSTC_UNSAFE_LINT.into(),
-            language: "rust".into(),
+    let mut analyzers: Vec<AnalyzerInfo> = BUILTINS
+        .iter()
+        .map(|&(id, language, _)| AnalyzerInfo {
+            id: id.into(),
+            language: language.into(),
             builtin: true,
             path: None,
-        },
-        AnalyzerInfo {
-            id: CARGO_GEIGER.into(),
-            language: "rust".into(),
-            builtin: true,
-            path: None,
-        },
-        AnalyzerInfo {
-            id: GO_GEIGER.into(),
-            language: "go".into(),
-            builtin: true,
-            path: None,
-        },
-        AnalyzerInfo {
-            id: SARIF.into(),
-            language: "any".into(),
-            builtin: true,
-            path: None,
-        },
-    ];
-
+        })
+        .collect();
     analyzers.extend(plugin::discover_plugins(search_path, timeout));
     analyzers
 }
@@ -693,24 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn test_get_analyzer_builtins() {
-        let cases = [
-            (RUSTC_UNSAFE_LINT, "rustc_unsafe_lint", "rust"),
-            (CARGO_GEIGER, "cargo_geiger", "rust"),
-            (GO_GEIGER, "go_geiger", "go"),
-            (SARIF, "sarif", "unknown"),
-        ];
-        for (id, expected_id, language) in cases {
-            let analyzer = get_analyzer(id, None, None).unwrap();
-            assert_eq!(
-                (analyzer.id(), analyzer.language()),
-                (expected_id, language)
-            );
-        }
-    }
-
-    #[test]
-    fn test_list_analyzers_includes_builtins() {
+    fn test_builtins_are_listed_as_get_analyzer_reports_them() {
         let analyzers = list_analyzers(None, None);
         assert_eq!(analyzers.len(), 4);
         for (id, language) in [
@@ -719,13 +687,15 @@ mod tests {
             ("go_geiger", "go"),
             ("sarif", "any"),
         ] {
-            let analyzer = analyzers
+            let listed = analyzers
                 .iter()
                 .find(|a| a.id == id)
                 .unwrap_or_else(|| panic!("{id} is listed"));
-            assert_eq!(analyzer.language, language, "{id}");
-            assert!(analyzer.builtin, "{id}");
-            assert_eq!(analyzer.path, None, "{id}");
+            assert_eq!(listed.language, language, "{id}");
+            assert!(listed.builtin, "{id}");
+            assert_eq!(listed.path, None, "{id}");
+            let analyzer = get_analyzer(id, None, None).unwrap();
+            assert_eq!((analyzer.id(), analyzer.language()), (id, language));
         }
     }
 

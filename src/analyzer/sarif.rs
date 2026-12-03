@@ -24,7 +24,7 @@ impl Analyzer for SarifAnalyzer {
     }
 
     fn language(&self) -> &str {
-        "unknown"
+        "any"
     }
 
     fn run(&self, opts: &ScanOpts) -> Result<ScanResult> {
