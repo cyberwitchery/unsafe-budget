@@ -2,8 +2,9 @@ use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
+use cargo_metadata::semver::Version;
 use unsafe_budget::analyzer::{detect_analyzer, get_analyzer, list_analyzers, Analyzer};
-use unsafe_budget::config::Config;
+use unsafe_budget::config::{Baseline, Config};
 use unsafe_budget::error::{Error, Result};
 use unsafe_budget::model::ScanOpts;
 use unsafe_budget::output::{self, Format};
@@ -29,6 +30,7 @@ fn run(cli: cli::Cli) -> Result<ExitCode> {
         Command::Check(args) => cmd_check(args),
         Command::Update(args) => cmd_update(args),
         Command::Plugins(args) => cmd_plugins(args),
+        Command::LockDiff(args) => cmd_lock_diff(args),
     }
 }
 
@@ -108,6 +110,37 @@ fn cmd_plugins(args: cli::PluginsArgs) -> Result<ExitCode> {
     let plugins = list_analyzers(std::env::var_os("PATH").as_deref(), timeout);
     output::write_plugins(&mut io::stdout().lock(), &plugins, args.format).map_err(stdout_error)?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_lock_diff(args: cli::LockDiffArgs) -> Result<ExitCode> {
+    let diff = load_lock(&args.old)?.diff(&load_lock(&args.new)?);
+    let mut out = io::stdout().lock();
+    if args.name_only {
+        output::write_lock_diff_names(&mut out, &diff)
+    } else {
+        output::write_lock_diff(&mut out, &diff)
+    }
+    .map_err(stdout_error)?;
+
+    Ok(if diff.is_incomparable() {
+        ExitCode::from(4)
+    } else if diff.units.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(3)
+    })
+}
+
+fn load_lock(path: &Path) -> Result<Baseline> {
+    let lock = Baseline::load(path)?;
+    let ours = Version::parse(env!("CARGO_PKG_VERSION")).expect("the package version is semver");
+    match Version::parse(&lock.tool_version) {
+        Ok(theirs) if theirs > ours => Err(Error::Baseline(format!(
+            "{} was written by unsafe-budget {theirs}, newer than this {ours}: compare it with {theirs} or later",
+            path.display()
+        ))),
+        _ => Ok(lock),
+    }
 }
 
 fn stdout_error(e: std::io::Error) -> Error {

@@ -1,4 +1,5 @@
 use crate::analyzer::AnalyzerInfo;
+use crate::config::LockDiff;
 use crate::model::{CheckResult, Occurrence, ParseWarning, ScanResult, Unit, Violation, Warning};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
@@ -93,6 +94,38 @@ pub fn write_plugins(
             print_json(out, &list)
         }
     }
+}
+
+/// write how two locks differ: analyzer and scope fields, tool versions, then each changed unit.
+pub fn write_lock_diff(out: &mut impl Write, diff: &LockDiff) -> io::Result<()> {
+    if let Some((old, new)) = &diff.analyzer {
+        writeln!(out, "analyzer: baseline={old}, current={new}")?;
+    }
+    for field in &diff.scope {
+        writeln!(out, "{field}")?;
+    }
+    if let Some((old, new)) = &diff.tool_version {
+        writeln!(out, "tool version {old} -> {new}")?;
+    }
+    let count = |count: Option<u64>| count.map_or_else(|| "-".into(), |c| c.to_string());
+    for unit in &diff.units {
+        writeln!(
+            out,
+            "{:<30} {:>6} -> {}",
+            unit.name,
+            count(unit.old),
+            count(unit.new)
+        )?;
+    }
+    Ok(())
+}
+
+/// write the names of the units whose count differs between two locks, one per line.
+pub fn write_lock_diff_names(out: &mut impl Write, diff: &LockDiff) -> io::Result<()> {
+    for unit in &diff.units {
+        writeln!(out, "{}", unit.name)?;
+    }
+    Ok(())
 }
 
 fn print_json<T: serde::Serialize>(out: &mut impl Write, value: &T) -> io::Result<()> {

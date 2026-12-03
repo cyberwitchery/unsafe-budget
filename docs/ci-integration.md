@@ -60,10 +60,12 @@ scripts/accept-unsafe.sh <pr>
 ```
 
 the script, in this repository, prints each changed unit, asks, then commits
-the artifact's lock to the pull request's branch and pushes. it needs `gh`,
-refuses a branch that moved since the failing run, and refuses a lock whose
-analyzer or scope differs from the committed one. a new tool version is shown,
-not refused.
+the artifact's lock to the pull request's branch and pushes. it needs `gh` and
+an `unsafe-budget` binary at least as new as the release that wrote the
+artifact's lock, on `PATH` or named by `UNSAFE_BUDGET`: it compares the locks
+with `unsafe-budget lock-diff`. it refuses a branch that moved since the
+failing run, and refuses a lock whose analyzer or scope differs from the
+committed one. a new tool version is shown, not refused.
 
 example with extra flags:
 

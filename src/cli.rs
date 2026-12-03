@@ -24,6 +24,12 @@ pub enum Command {
 
     /// list available analyzers
     Plugins(PluginsArgs),
+
+    /// compare two locks: analyzer, scope, tool version and per-unit counts
+    #[command(
+        after_help = "exit codes: 0 the unit counts match, 3 they differ, 4 the analyzer or scope differs, 1 error"
+    )]
+    LockDiff(LockDiffArgs),
 }
 
 #[derive(Args, Clone)]
@@ -101,6 +107,19 @@ pub struct PluginsArgs {
     /// path to config file (default: unsafe-budget.toml)
     #[arg(long)]
     pub config: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub struct LockDiffArgs {
+    /// the lock to compare against, e.g. the committed one
+    pub old: PathBuf,
+
+    /// the lock to compare
+    pub new: PathBuf,
+
+    /// print only the names of the units whose count differs, one per line
+    #[arg(long)]
+    pub name_only: bool,
 }
 
 /// parse CLI, handling both standalone and cargo plugin invocation.
