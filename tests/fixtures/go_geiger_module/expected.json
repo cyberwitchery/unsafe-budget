@@ -1,0 +1,26 @@
+{
+  "analyzer_id": "go_geiger",
+  "parse_warnings": [],
+  "totals": {
+    "deps_unsafe": 3,
+    "overall_unsafe": 6,
+    "workspace_unsafe": 3
+  },
+  "units": [
+    {
+      "kind": "dep",
+      "name": "example.com/dep",
+      "unsafe_count": 3
+    },
+    {
+      "kind": "workspace",
+      "name": "example.com/geiger",
+      "unsafe_count": 1
+    },
+    {
+      "kind": "workspace",
+      "name": "example.com/geiger/inner",
+      "unsafe_count": 2
+    }
+  ]
+}

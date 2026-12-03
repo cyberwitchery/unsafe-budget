@@ -1,0 +1,26 @@
+{
+  "analyzer_id": "cargo_geiger",
+  "parse_warnings": [],
+  "totals": {
+    "deps_unsafe": 146,
+    "overall_unsafe": 153,
+    "workspace_unsafe": 7
+  },
+  "units": [
+    {
+      "kind": "workspace",
+      "name": "alpha",
+      "unsafe_count": 6
+    },
+    {
+      "kind": "workspace",
+      "name": "beta",
+      "unsafe_count": 1
+    },
+    {
+      "kind": "dep",
+      "name": "itoa",
+      "unsafe_count": 146
+    }
+  ]
+}
