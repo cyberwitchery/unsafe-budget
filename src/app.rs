@@ -1,12 +1,12 @@
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cargo_metadata::semver::Version;
 use unsafe_budget::analyzer::{detect_analyzer, get_analyzer, list_analyzers, Analyzer};
 use unsafe_budget::config::{Baseline, Config};
 use unsafe_budget::error::{Error, Result};
-use unsafe_budget::model::ScanOpts;
+use unsafe_budget::model::{project_dir, ScanOpts};
 use unsafe_budget::output::{self, Format};
 use unsafe_budget::pipeline;
 
@@ -40,9 +40,7 @@ fn should_retain_details(details_flag: bool, format: Format) -> bool {
 }
 
 fn cmd_scan(args: ScanArgs) -> Result<ExitCode> {
-    let config = load_config(args.config.as_deref(), &get_project_dir(&args)?)?;
-    let opts = build_scan_opts(&args, &config);
-    let analyzer = get_analyzer_for_args(&args, &opts)?;
+    let (_, config, opts, analyzer) = prepare(&args)?;
 
     let mut result = pipeline::scan(analyzer.as_ref(), &opts, &config)?;
 
@@ -55,11 +53,9 @@ fn cmd_scan(args: ScanArgs) -> Result<ExitCode> {
 }
 
 fn cmd_check(args: ScanArgs) -> Result<ExitCode> {
-    let config = load_config(args.config.as_deref(), &get_project_dir(&args)?)?;
-    let opts = build_scan_opts(&args, &config);
-    let analyzer = get_analyzer_for_args(&args, &opts)?;
+    let (project_dir, config, opts, analyzer) = prepare(&args)?;
 
-    let outcome = pipeline::check(analyzer.as_ref(), &opts, &config, &get_project_dir(&args)?)?;
+    let outcome = pipeline::check(analyzer.as_ref(), &opts, &config, &project_dir)?;
 
     if !outcome.scope_differences.is_empty() {
         eprintln!("warning: scan scope differs from baseline:");
@@ -84,11 +80,9 @@ fn cmd_check(args: ScanArgs) -> Result<ExitCode> {
 }
 
 fn cmd_update(args: ScanArgs) -> Result<ExitCode> {
-    let config = load_config(args.config.as_deref(), &get_project_dir(&args)?)?;
-    let opts = build_scan_opts(&args, &config);
-    let analyzer = get_analyzer_for_args(&args, &opts)?;
+    let (project_dir, config, opts, analyzer) = prepare(&args)?;
 
-    let result = pipeline::update(analyzer.as_ref(), &opts, &config, &get_project_dir(&args)?)?;
+    let result = pipeline::update(analyzer.as_ref(), &opts, &config, &project_dir)?;
 
     if args.format == Format::Text {
         eprintln!(
@@ -105,7 +99,7 @@ fn cmd_update(args: ScanArgs) -> Result<ExitCode> {
 fn cmd_plugins(args: cli::PluginsArgs) -> Result<ExitCode> {
     // a configured timeout also bounds the discovery probe, so a hung plugin's
     // `--info` cannot wedge the listing
-    let config = load_config(args.config.as_deref(), &current_dir()?)?;
+    let config = load_config(args.config.as_deref(), &project_dir(None)?)?;
     let timeout = config.plugin_timeout_secs.or(config.timeout_secs);
     let plugins = list_analyzers(std::env::var_os("PATH").as_deref(), timeout);
     output::write_plugins(&mut io::stdout().lock(), &plugins, args.format).map_err(stdout_error)?;
@@ -147,10 +141,6 @@ fn stdout_error(e: std::io::Error) -> Error {
     Error::io("stdout", e)
 }
 
-fn current_dir() -> Result<std::path::PathBuf> {
-    std::env::current_dir().map_err(|e| Error::io("current directory", e))
-}
-
 fn get_analyzer_for_args(args: &ScanArgs, opts: &ScanOpts) -> Result<Box<dyn Analyzer>> {
     if args.analyzer == "auto" {
         detect_analyzer(opts)
@@ -170,11 +160,13 @@ fn load_config(config: Option<&Path>, dir: &Path) -> Result<Config> {
     }
 }
 
-fn get_project_dir(args: &ScanArgs) -> Result<std::path::PathBuf> {
-    match args.manifest_path.as_ref().and_then(|p| p.parent()) {
-        Some(p) => Ok(p.to_path_buf()),
-        None => current_dir(),
-    }
+/// the project directory, config, scan options and analyzer that `scan`, `check` and `update` run with.
+fn prepare(args: &ScanArgs) -> Result<(PathBuf, Config, ScanOpts, Box<dyn Analyzer>)> {
+    let project_dir = project_dir(args.manifest_path.as_deref())?;
+    let config = load_config(args.config.as_deref(), &project_dir)?;
+    let opts = build_scan_opts(args, &config);
+    let analyzer = get_analyzer_for_args(args, &opts)?;
+    Ok((project_dir, config, opts, analyzer))
 }
 
 fn build_scan_opts(args: &ScanArgs, config: &Config) -> ScanOpts {

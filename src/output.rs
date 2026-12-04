@@ -1,8 +1,11 @@
 use crate::analyzer::AnalyzerInfo;
 use crate::config::LockDiff;
-use crate::model::{CheckResult, Occurrence, ParseWarning, ScanResult, Unit, Violation, Warning};
+use crate::model::{
+    CheckResult, Occurrence, ParseWarning, ScanResult, Totals, Unit, Violation, Warning,
+};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Display;
 use std::io::{self, Write};
 
 /// output format.
@@ -134,21 +137,55 @@ fn print_json<T: serde::Serialize>(out: &mut impl Write, value: &T) -> io::Resul
     Ok(())
 }
 
+const UNIT_WIDTH: usize = 30;
+const KIND_WIDTH: usize = 10;
+const COLUMN_WIDTH: usize = 8;
+
+/// write the title, underlined, and the analyzer.
+fn print_heading(out: &mut impl Write, command: &str, analyzer_id: &str) -> io::Result<()> {
+    let title = format!("unsafe-budget {command}");
+    writeln!(out, "{title}")?;
+    writeln!(out, "{}", "=".repeat(title.len()))?;
+    writeln!(out, "Analyzer: {analyzer_id}")
+}
+
+fn print_totals(out: &mut impl Write, totals: &Totals) -> io::Result<()> {
+    writeln!(out, "Totals:")?;
+    writeln!(out, "  Workspace: {} unsafe", totals.workspace_unsafe)?;
+    writeln!(out, "  Dependencies: {} unsafe", totals.deps_unsafe)?;
+    writeln!(out, "  Overall: {} unsafe", totals.overall_unsafe)?;
+    writeln!(out)
+}
+
+/// write the per-unit table's title, column names and a rule as wide as its rows.
+fn print_unit_header(out: &mut impl Write, columns: &[&str]) -> io::Result<()> {
+    writeln!(out, "Per-unit breakdown:")?;
+    let names: Vec<&dyn Display> = columns.iter().map(|c| c as &dyn Display).collect();
+    print_unit_row(out, "UNIT", &"KIND", &names)?;
+    let width = UNIT_WIDTH + 1 + KIND_WIDTH + columns.len() * (1 + COLUMN_WIDTH);
+    writeln!(out, "  {}", "-".repeat(width))
+}
+
+/// write a per-unit table row: the unit and kind left-aligned, then each column right-aligned.
+fn print_unit_row(
+    out: &mut impl Write,
+    unit: &str,
+    kind: &dyn Display,
+    columns: &[&dyn Display],
+) -> io::Result<()> {
+    let unit = truncate(unit, UNIT_WIDTH);
+    write!(out, "  {unit:<UNIT_WIDTH$} {kind:<KIND_WIDTH$}")?;
+    for column in columns {
+        write!(out, " {column:>COLUMN_WIDTH$}")?;
+    }
+    writeln!(out)
+}
+
 fn print_scan_text(out: &mut impl Write, result: &ScanResult) -> io::Result<()> {
-    writeln!(out, "unsafe-budget scan")?;
-    writeln!(out, "==================")?;
-    writeln!(out, "Analyzer: {}", result.analyzer_id)?;
+    print_heading(out, "scan", &result.analyzer_id)?;
     writeln!(out, "Language: {}", result.language)?;
     writeln!(out)?;
-    writeln!(out, "Totals:")?;
-    writeln!(
-        out,
-        "  Workspace: {} unsafe",
-        result.totals.workspace_unsafe
-    )?;
-    writeln!(out, "  Dependencies: {} unsafe", result.totals.deps_unsafe)?;
-    writeln!(out, "  Overall: {} unsafe", result.totals.overall_unsafe)?;
-    writeln!(out)?;
+    print_totals(out, &result.totals)?;
 
     if result.units.is_empty() {
         writeln!(out, "No units found.")?;
@@ -159,18 +196,9 @@ fn print_scan_text(out: &mut impl Write, result: &ScanResult) -> io::Result<()> 
     let mut units: Vec<_> = result.units.iter().collect();
     units.sort_by_key(|unit| display_key(unit));
 
-    writeln!(out, "Per-unit breakdown:")?;
-    writeln!(out, "  {:<30} {:<12} {:>8}", "UNIT", "KIND", "UNSAFE")?;
-    writeln!(out, "  {}", "-".repeat(52))?;
-
+    print_unit_header(out, &["UNSAFE"])?;
     for unit in units {
-        writeln!(
-            out,
-            "  {:<30} {:<12} {:>8}",
-            truncate(&unit.name, 30),
-            unit.kind,
-            unit.unsafe_count
-        )?;
+        print_unit_row(out, &unit.name, &unit.kind, &[&unit.unsafe_count])?;
     }
 
     print_details_text(out, &result.details)?;
@@ -180,32 +208,14 @@ fn print_scan_text(out: &mut impl Write, result: &ScanResult) -> io::Result<()> 
 }
 
 fn print_check_text(out: &mut impl Write, result: &CheckResult) -> io::Result<()> {
-    writeln!(out, "unsafe-budget check")?;
-    writeln!(out, "===================")?;
-    writeln!(out, "Analyzer: {}", result.scan.analyzer_id)?;
+    print_heading(out, "check", &result.scan.analyzer_id)?;
     writeln!(out)?;
 
     let status = if result.passed { "PASSED" } else { "FAILED" };
     writeln!(out, "Status: {}", status)?;
     writeln!(out)?;
 
-    writeln!(out, "Totals:")?;
-    writeln!(
-        out,
-        "  Workspace: {} unsafe",
-        result.scan.totals.workspace_unsafe
-    )?;
-    writeln!(
-        out,
-        "  Dependencies: {} unsafe",
-        result.scan.totals.deps_unsafe
-    )?;
-    writeln!(
-        out,
-        "  Overall: {} unsafe",
-        result.scan.totals.overall_unsafe
-    )?;
-    writeln!(out)?;
+    print_totals(out, &result.scan.totals)?;
 
     // build violation set for quick lookup
     let violation_set: HashMap<&str, &Violation> = result
@@ -235,21 +245,10 @@ fn print_check_text(out: &mut impl Write, result: &CheckResult) -> io::Result<()
         )
     });
 
-    writeln!(out, "Per-unit breakdown:")?;
     if result.deltas.is_some() {
-        writeln!(
-            out,
-            "  {:<30} {:<10} {:>8} {:>8} {:>8}",
-            "UNIT", "KIND", "UNSAFE", "DELTA", "STATUS"
-        )?;
-        writeln!(out, "  {}", "-".repeat(68))?;
+        print_unit_header(out, &["UNSAFE", "DELTA", "STATUS"])?;
     } else {
-        writeln!(
-            out,
-            "  {:<30} {:<10} {:>8} {:>8}",
-            "UNIT", "KIND", "UNSAFE", "STATUS"
-        )?;
-        writeln!(out, "  {}", "-".repeat(60))?;
+        print_unit_header(out, &["UNSAFE", "STATUS"])?;
     }
 
     for unit in units {
@@ -264,26 +263,15 @@ fn print_check_text(out: &mut impl Write, result: &CheckResult) -> io::Result<()
         };
 
         if let Some(deltas) = &result.deltas {
-            let delta = deltas.get(&unit.name).copied().unwrap_or(0);
-            let delta_str = format_delta(delta);
-            writeln!(
+            let delta = format_delta(deltas.get(&unit.name).copied().unwrap_or(0));
+            print_unit_row(
                 out,
-                "  {:<30} {:<10} {:>8} {:>8} {:>8}",
-                truncate(&unit.name, 30),
-                unit.kind,
-                unit.unsafe_count,
-                delta_str,
-                status
+                &unit.name,
+                &unit.kind,
+                &[&unit.unsafe_count, &delta, &status],
             )?;
         } else {
-            writeln!(
-                out,
-                "  {:<30} {:<10} {:>8} {:>8}",
-                truncate(&unit.name, 30),
-                unit.kind,
-                unit.unsafe_count,
-                status
-            )?;
+            print_unit_row(out, &unit.name, &unit.kind, &[&unit.unsafe_count, &status])?;
         }
     }
 
@@ -567,31 +555,43 @@ mod tests {
         let scan = make_scan_result();
         let mut scan_buf = Vec::new();
         print_scan_text(&mut scan_buf, &scan).unwrap();
-        let check = CheckResult {
-            scan,
-            violations: vec![],
-            warnings: vec![],
-            deltas: None,
-            passed: true,
+        let check = |deltas| {
+            let check = CheckResult {
+                scan: scan.clone(),
+                violations: vec![],
+                warnings: vec![],
+                deltas,
+                passed: true,
+            };
+            let mut buf = Vec::new();
+            print_check_text(&mut buf, &check).unwrap();
+            buf
         };
-        let mut check_buf = Vec::new();
-        print_check_text(&mut check_buf, &check).unwrap();
+        let deltas = HashMap::from([("my_crate".to_string(), 2), ("dep_a".to_string(), 0)]);
 
         let cases = [
             (
                 scan_buf,
                 [
-                    "  UNIT                           KIND           UNSAFE",
-                    "  my_crate                       workspace          10",
-                    "  dep_a                          dep                 5",
+                    "  UNIT                           KIND         UNSAFE",
+                    "  my_crate                       workspace        10",
+                    "  dep_a                          dep               5",
                 ],
             ),
             (
-                check_buf,
+                check(None),
                 [
                     "  UNIT                           KIND         UNSAFE   STATUS",
                     "  my_crate                       workspace        10       ok",
                     "  dep_a                          dep               5       ok",
+                ],
+            ),
+            (
+                check(Some(deltas)),
+                [
+                    "  UNIT                           KIND         UNSAFE    DELTA   STATUS",
+                    "  my_crate                       workspace        10       +2       ok",
+                    "  dep_a                          dep               5        0       ok",
                 ],
             ),
         ];
@@ -600,6 +600,12 @@ mod tests {
             for line in lines {
                 assert!(output.lines().any(|l| l == line), "{output}");
             }
+            let rule = output.lines().skip_while(|l| *l != lines[0]).nth(1);
+            assert_eq!(
+                rule,
+                Some(format!("  {}", "-".repeat(lines[0].len() - 2)).as_str()),
+                "{output}"
+            );
         }
     }
 

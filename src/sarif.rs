@@ -19,6 +19,15 @@ pub(crate) const RULE_UNSAFE_CODE: &str = "unsafe_code";
 /// `result.ruleId` marking a result as a parse warning.
 pub(crate) const RULE_PARSE_WARNING: &str = "parse_warning";
 
+const UNSAFE_CODE_RULE: (&str, &str) = (RULE_UNSAFE_CODE, "Unsafe code usage detected");
+const BUDGET_VIOLATION_RULE: (&str, &str) = (RULE_BUDGET_VIOLATION, "Unsafe code budget exceeded");
+const BUDGET_WARNING_RULE: (&str, &str) =
+    (RULE_BUDGET_WARNING, "Unsafe code near budget threshold");
+const PARSE_WARNING_RULE: (&str, &str) = (
+    RULE_PARSE_WARNING,
+    "Analyzer output contained unparseable lines",
+);
+
 /// `run.properties` namespace marking a run as our own output.
 pub(crate) const PROP_NAMESPACE: &str = "unsafe-budget";
 
@@ -36,9 +45,9 @@ pub(crate) const UNIT_LOGICAL_KIND: &str = "module";
 /// each occurrence becomes a SARIF result with level "warning".
 /// if there are no details (occurrences), the results array will be empty.
 pub fn scan_to_sarif(result: &ScanResult) -> sarif::Sarif {
-    let mut rules = vec![make_unsafe_code_rule()];
+    let mut rules = vec![make_rule(UNSAFE_CODE_RULE)];
     if !result.parse_warnings.is_empty() {
-        rules.push(make_parse_warning_rule());
+        rules.push(make_rule(PARSE_WARNING_RULE));
     }
     let driver = make_driver(&result.tool_version, rules);
     let tool = sarif::Tool::builder().driver(driver).build();
@@ -63,15 +72,15 @@ pub fn scan_to_sarif(result: &ScanResult) -> sarif::Sarif {
 ///
 /// occurrences become "warning" results. Violations become "error" results.
 pub fn check_to_sarif(result: &CheckResult) -> sarif::Sarif {
-    let mut rules = vec![make_unsafe_code_rule()];
+    let mut rules = vec![make_rule(UNSAFE_CODE_RULE)];
     if !result.violations.is_empty() {
-        rules.push(make_budget_violation_rule());
+        rules.push(make_rule(BUDGET_VIOLATION_RULE));
     }
     if !result.warnings.is_empty() {
-        rules.push(make_budget_warning_rule());
+        rules.push(make_rule(BUDGET_WARNING_RULE));
     }
     if !result.scan.parse_warnings.is_empty() {
-        rules.push(make_parse_warning_rule());
+        rules.push(make_rule(PARSE_WARNING_RULE));
     }
 
     let driver = make_driver(&result.scan.tool_version, rules);
@@ -162,45 +171,12 @@ fn make_driver(version: &str, rules: Vec<sarif::ReportingDescriptor>) -> sarif::
         .build()
 }
 
-fn make_unsafe_code_rule() -> sarif::ReportingDescriptor {
+fn make_rule((id, text): (&str, &str)) -> sarif::ReportingDescriptor {
     sarif::ReportingDescriptor::builder()
-        .id(RULE_UNSAFE_CODE)
+        .id(id)
         .short_description(
             sarif::MultiformatMessageString::builder()
-                .text("Unsafe code usage detected")
-                .build(),
-        )
-        .build()
-}
-
-fn make_budget_violation_rule() -> sarif::ReportingDescriptor {
-    sarif::ReportingDescriptor::builder()
-        .id(RULE_BUDGET_VIOLATION)
-        .short_description(
-            sarif::MultiformatMessageString::builder()
-                .text("Unsafe code budget exceeded")
-                .build(),
-        )
-        .build()
-}
-
-fn make_budget_warning_rule() -> sarif::ReportingDescriptor {
-    sarif::ReportingDescriptor::builder()
-        .id(RULE_BUDGET_WARNING)
-        .short_description(
-            sarif::MultiformatMessageString::builder()
-                .text("Unsafe code near budget threshold")
-                .build(),
-        )
-        .build()
-}
-
-fn make_parse_warning_rule() -> sarif::ReportingDescriptor {
-    sarif::ReportingDescriptor::builder()
-        .id(RULE_PARSE_WARNING)
-        .short_description(
-            sarif::MultiformatMessageString::builder()
-                .text("Analyzer output contained unparseable lines")
+                .text(text)
                 .build(),
         )
         .build()

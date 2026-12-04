@@ -7,7 +7,7 @@ pub mod sarif;
 pub(crate) mod unit_name;
 
 use crate::error::{Error, Result};
-use crate::model::{Occurrence, ScanOpts, ScanResult, Scope, Totals, Unit, UnitKind};
+use crate::model::{project_dir, Occurrence, ScanOpts, ScanResult, Scope, Totals, Unit, UnitKind};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::process::Command;
@@ -79,10 +79,7 @@ pub fn get_analyzer(
 
 /// auto-detect analyzer based on project files.
 pub fn detect_analyzer(opts: &ScanOpts) -> Result<Box<dyn Analyzer>> {
-    let dir = match opts.manifest_path.as_ref().and_then(|p| p.parent()) {
-        Some(p) => p.to_path_buf(),
-        None => std::env::current_dir().map_err(|e| Error::io("current directory", e))?,
-    };
+    let dir = project_dir(opts.manifest_path.as_deref())?;
 
     if dir.join("go.mod").exists() || dir.join("go.sum").exists() {
         return Ok(Box::new(go_geiger::GoGeigerAnalyzer));
