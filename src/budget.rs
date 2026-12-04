@@ -145,16 +145,17 @@ fn budget_for_unit(
     config: &Config,
 ) -> Option<u64> {
     match config.mode {
-        Mode::Ratchet => Some(
-            baseline_map
-                .and_then(|m| m.get(unit.name.as_str()).copied())
-                .unwrap_or(0),
-        ),
+        Mode::Ratchet => Some(baseline_map.map_or(0, |m| baseline_count(m, unit))),
         Mode::Caps => {
             let caps = config.caps.as_ref()?;
             resolve_cap(caps, unit)
         }
     }
+}
+
+/// `unit`'s count in the baseline, 0 for a unit the baseline lacks.
+fn baseline_count(baseline_map: &HashMap<&str, u64>, unit: &Unit) -> u64 {
+    baseline_map.get(unit.name.as_str()).copied().unwrap_or(0)
 }
 
 /// look up the cap for a unit from the caps configuration.
@@ -213,7 +214,7 @@ fn check_ratchet(
     config: &Config,
 ) -> Vec<Violation> {
     collect_violations(scan, config, |unit| {
-        Some(baseline_map.get(unit.name.as_str()).copied().unwrap_or(0))
+        Some(baseline_count(baseline_map, unit))
     })
 }
 
@@ -229,8 +230,7 @@ fn compute_deltas(scan: &ScanResult, baseline: &Baseline) -> HashMap<String, i64
     scan.units
         .iter()
         .map(|u| {
-            let baseline_count = baseline_map.get(u.name.as_str()).copied().unwrap_or(0);
-            let delta = u.unsafe_count as i64 - baseline_count as i64;
+            let delta = u.unsafe_count as i64 - baseline_count(&baseline_map, u) as i64;
             (u.name.clone(), delta)
         })
         .collect()

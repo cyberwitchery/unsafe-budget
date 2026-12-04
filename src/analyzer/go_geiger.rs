@@ -1,6 +1,6 @@
 use crate::analyzer::{process, Analyzer, GO_GEIGER};
 use crate::error::Result;
-use crate::model::{ParseWarning, ScanOpts, ScanResult, Unit, UnitKind};
+use crate::model::{project_dir, ParseWarning, ScanOpts, ScanResult, Unit, UnitKind};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
@@ -38,9 +38,9 @@ impl Analyzer for GoGeigerAnalyzer {
     }
 
     fn run(&self, opts: &ScanOpts) -> Result<ScanResult> {
-        let dir = scan_dir(opts);
-        let workspace = workspace_packages(dir, opts)?;
-        let output = run_go_geiger(dir, opts)?;
+        let dir = project_dir(opts.manifest_path.as_deref())?;
+        let workspace = workspace_packages(&dir, opts)?;
+        let output = run_go_geiger(&dir, opts)?;
         let (units, warnings) = parse_geiger_output(&output, &workspace, opts);
 
         let mut result =
@@ -50,16 +50,8 @@ impl Analyzer for GoGeigerAnalyzer {
     }
 }
 
-/// the directory holding the manifest, or `None` for the current directory.
-fn scan_dir(opts: &ScanOpts) -> Option<&Path> {
-    opts.manifest_path
-        .as_deref()
-        .and_then(Path::parent)
-        .filter(|dir| !dir.as_os_str().is_empty())
-}
-
 /// the packages go-geiger scans that belong to the main module, or to any module of a go.work workspace.
-fn workspace_packages(dir: Option<&Path>, opts: &ScanOpts) -> Result<HashSet<String>> {
+fn workspace_packages(dir: &Path, opts: &ScanOpts) -> Result<HashSet<String>> {
     // fails in GOPATH mode, where the query below would place no package in a main module.
     run_tool(
         Command::new("go").args(["list", "-m"]),
@@ -77,14 +69,15 @@ fn workspace_packages(dir: Option<&Path>, opts: &ScanOpts) -> Result<HashSet<Str
         .collect())
 }
 
-fn run_go_geiger(dir: Option<&Path>, opts: &ScanOpts) -> Result<Vec<u8>> {
+fn run_go_geiger(dir: &Path, opts: &ScanOpts) -> Result<Vec<u8>> {
     let mut cmd = Command::new("go-geiger");
     cmd.args(["--max-depth", MAX_DEPTH, "./..."]);
     run_tool(&mut cmd, dir, "go-geiger", opts)
 }
 
-fn run_tool(cmd: &mut Command, dir: Option<&Path>, name: &str, opts: &ScanOpts) -> Result<Vec<u8>> {
-    if let Some(dir) = dir {
+fn run_tool(cmd: &mut Command, dir: &Path, name: &str, opts: &ScanOpts) -> Result<Vec<u8>> {
+    // the empty dir of a bare `go.mod` is the current one, which `current_dir` cannot spawn in
+    if !dir.as_os_str().is_empty() {
         cmd.current_dir(dir);
     }
     let output = process::run_tool(GO_GEIGER, name, cmd, opts.analyzer_timeout_secs)?;
@@ -187,7 +180,6 @@ fn package_kind(package: &str, workspace: &HashSet<String>) -> UnitKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     const MULTI_PACKAGE: &[u8] = include_bytes!("../../tests/fixtures/go_geiger/mp.out");
     const X_SYS_UNIX: &[u8] = include_bytes!("../../tests/fixtures/go_geiger/rw.out");
@@ -328,30 +320,13 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_scan_dir_of_a_bare_manifest_is_the_current_directory() {
-        let scan_dir_of = |manifest: Option<&str>| {
-            let opts = ScanOpts {
-                manifest_path: manifest.map(PathBuf::from),
-                ..Default::default()
-            };
-            scan_dir(&opts).map(Path::to_path_buf)
-        };
-        assert_eq!(scan_dir_of(Some("go.mod")), None);
-        assert_eq!(
-            scan_dir_of(Some("proj/go.mod")),
-            Some(PathBuf::from("proj"))
-        );
-        assert_eq!(scan_dir_of(None), None);
-    }
-
     #[cfg(unix)]
     #[test]
     fn test_run_tool_fails_on_a_non_zero_exit_that_printed_output() {
         let _guard = crate::analyzer::test_spawn_guard();
         let mut cmd = Command::new("sh");
         cmd.args(["-c", "echo 'unknown flag: --bogus'; exit 1"]);
-        let err = run_tool(&mut cmd, None, "go-geiger", &ScanOpts::default()).unwrap_err();
+        let err = run_tool(&mut cmd, Path::new(""), "go-geiger", &ScanOpts::default()).unwrap_err();
         assert!(err.to_string().contains("go-geiger failed"), "{err}");
     }
 }

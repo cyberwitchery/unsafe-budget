@@ -3,9 +3,11 @@
 //! this module defines the normalized data model that all analyzers produce
 //! and the budget engine consumes.
 
+use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::fmt::Debug;
+use std::path::{Path, PathBuf};
 
 /// scan options passed from cli to analyzers.
 ///
@@ -52,6 +54,15 @@ impl ScanOpts {
     /// whether units of `kind` are counted: workspace units always, dependencies with `include_deps`.
     pub(crate) fn includes(&self, kind: UnitKind) -> bool {
         self.include_deps || kind == UnitKind::Workspace
+    }
+}
+
+/// the directory holding `manifest_path` (empty for a bare file name), or the current directory
+/// without one.
+pub fn project_dir(manifest_path: Option<&Path>) -> Result<PathBuf> {
+    match manifest_path.and_then(Path::parent) {
+        Some(dir) => Ok(dir.to_path_buf()),
+        None => std::env::current_dir().map_err(|e| Error::io("current directory", e)),
     }
 }
 
@@ -130,58 +141,37 @@ impl Scope {
     ///
     /// returns an empty vec when both scopes are equal.
     pub fn diff_fields(&self, other: &Scope) -> Vec<String> {
-        let mut diffs = Vec::new();
-
-        if self.include_deps != other.include_deps {
-            diffs.push(format!(
-                "include_deps: baseline={}, current={}",
-                self.include_deps, other.include_deps
-            ));
+        fn differs<T: PartialEq + Debug>(name: &str, baseline: &T, current: &T) -> Option<String> {
+            (baseline != current)
+                .then(|| format!("{name}: baseline={baseline:?}, current={current:?}"))
         }
-        if self.features != other.features {
-            diffs.push(format!(
-                "features: baseline={:?}, current={:?}",
-                self.features, other.features
-            ));
-        }
-        if self.all_features != other.all_features {
-            diffs.push(format!(
-                "all_features: baseline={}, current={}",
-                self.all_features, other.all_features
-            ));
-        }
-        if self.no_default_features != other.no_default_features {
-            diffs.push(format!(
-                "no_default_features: baseline={}, current={}",
-                self.no_default_features, other.no_default_features
-            ));
-        }
-        if self.all_targets != other.all_targets {
-            diffs.push(format!(
-                "all_targets: baseline={}, current={}",
-                self.all_targets, other.all_targets
-            ));
-        }
-        if self.targets != other.targets {
-            diffs.push(format!(
-                "targets: baseline={:?}, current={:?}",
-                self.targets, other.targets
-            ));
-        }
-        if self.manifest_path != other.manifest_path {
-            diffs.push(format!(
-                "manifest_path: baseline={:?}, current={:?}",
-                self.manifest_path, other.manifest_path
-            ));
-        }
-        if self.sarif_rules != other.sarif_rules {
-            diffs.push(format!(
-                "sarif_rules: baseline={:?}, current={:?}",
-                self.sarif_rules, other.sarif_rules
-            ));
-        }
-
-        diffs
+        let Scope {
+            include_deps,
+            features,
+            all_features,
+            no_default_features,
+            all_targets,
+            targets,
+            manifest_path,
+            sarif_rules,
+        } = self;
+        [
+            differs("include_deps", include_deps, &other.include_deps),
+            differs("features", features, &other.features),
+            differs("all_features", all_features, &other.all_features),
+            differs(
+                "no_default_features",
+                no_default_features,
+                &other.no_default_features,
+            ),
+            differs("all_targets", all_targets, &other.all_targets),
+            differs("targets", targets, &other.targets),
+            differs("manifest_path", manifest_path, &other.manifest_path),
+            differs("sarif_rules", sarif_rules, &other.sarif_rules),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }
 
@@ -588,16 +578,27 @@ mod tests {
             manifest_path: Some(PathBuf::from("Cargo.toml")),
             sarif_rules: Some(vec!["unsafe_code".into()]),
         };
-        let diffs = baseline.diff_fields(&current);
-        assert_eq!(diffs.len(), 8);
-        assert!(diffs[0].contains("include_deps"));
-        assert!(diffs[1].contains("features"));
-        assert!(diffs[2].contains("all_features"));
-        assert!(diffs[3].contains("no_default_features"));
-        assert!(diffs[4].contains("all_targets"));
-        assert!(diffs[5].contains("targets"));
-        assert!(diffs[6].contains("manifest_path"));
-        assert!(diffs[7].contains("sarif_rules"));
+        assert_eq!(
+            baseline.diff_fields(&current),
+            [
+                "include_deps: baseline=true, current=false",
+                r#"features: baseline=["f1"], current=["f1", "f2"]"#,
+                "all_features: baseline=false, current=true",
+                "no_default_features: baseline=false, current=true",
+                "all_targets: baseline=false, current=true",
+                r#"targets: baseline=[], current=["aarch64-unknown-linux-gnu"]"#,
+                r#"manifest_path: baseline=None, current=Some("Cargo.toml")"#,
+                r#"sarif_rules: baseline=None, current=Some(["unsafe_code"])"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn test_project_dir_is_the_manifests_directory_or_the_current_one() {
+        let dir = |manifest: Option<&str>| project_dir(manifest.map(Path::new)).unwrap();
+        assert_eq!(dir(Some("go.mod")), PathBuf::new());
+        assert_eq!(dir(Some("proj/go.mod")), PathBuf::from("proj"));
+        assert_eq!(dir(None), std::env::current_dir().unwrap());
     }
 
     #[test]

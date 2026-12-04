@@ -7,6 +7,7 @@
 - fix: `--config` naming a file that does not exist is an error. previously `scan`, `check`, `update` and `plugins` ran with the default config. in the library, `Config::load` fails on a missing file; `Config::load_from_dir` still returns the defaults when the directory has no `unsafe-budget.toml`.
 - the library's plugin discovery searches the directories its caller passes instead of reading `PATH`: `plugin::discover_plugins`, `analyzer::get_analyzer` and `analyzer::list_analyzers` take a search path in `PATH` syntax. the cli still searches `PATH`; a `PATH` that is not valid UTF-8 no longer hides every plugin.
 - fix: in the library, the `sarif` analyzer's `language()` is `any`, as `plugins` lists it. previously it was `unknown`. a sarif scan's language still comes from the file's runs.
+- fix: the per-unit tables in text output line up the same way: `scan`'s KIND column is 10 wide, as in `check`, where it was 12, and the rule under `check`'s caps-mode table is as wide as the table, where it was one dash longer (refs #125).
 
 ## [0.6.0] - 2026-11-13
 
