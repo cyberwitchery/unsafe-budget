@@ -619,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_no_details_preserves_counts() {
+    fn test_ignore_filter_no_details_preserves_counts() {
         // aggregate counts with no details (cargo_geiger's output shape)
         let ignore = |file: &str, line| IgnoreEntry {
             file: PathBuf::from(file),
@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_keeps_count_of_unit_with_partial_details() {
+    fn test_ignore_filter_keeps_count_of_unit_with_partial_details() {
         let result = make_result_with_partial_details();
         let ignores = vec![IgnoreEntry {
             file: PathBuf::from("other/src/lib.rs"),
@@ -662,7 +662,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_subtracts_from_unit_with_partial_details() {
+    fn test_ignore_filter_subtracts_from_unit_with_partial_details() {
         let result = make_result_with_partial_details();
         let ignores = vec![IgnoreEntry {
             file: PathBuf::from("src/a.rs"),
@@ -678,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_saturates_when_occurrences_exceed_count() {
+    fn test_ignore_filter_saturates_when_occurrences_exceed_count() {
         let mut result = make_result_with_partial_details();
         result.units[0].unsafe_count = 2;
         let ignores = vec![
@@ -705,7 +705,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_subtraction_equals_recompute_when_details_complete() {
+    fn test_ignore_filter_subtraction_equals_recompute_when_details_complete() {
         let result = make_result_with_details();
         let ignores = vec![
             IgnoreEntry {
@@ -737,7 +737,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_recomputes_dep_totals() {
+    fn test_ignore_filter_recomputes_dep_totals() {
         let mut result = make_result_with_details();
         // add a dep unit with a detail occurrence.
         result.units.push(Unit {
@@ -768,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn check_gives_the_cli_verdict() {
+    fn test_check_gives_the_cli_verdict() {
         let mut baseline = make_baseline(vec![
             ("my_crate", UnitKind::Workspace, 2),
             ("other_crate", UnitKind::Workspace, 1),
@@ -828,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_matches_file_and_line() {
+    fn test_ignore_filter_matches_file_and_line() {
         let ignore = |file: &str, line| IgnoreEntry {
             file: PathBuf::from(file),
             line,

@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_drops_dep_units_when_deps_excluded() {
+    fn test_normalize_drops_dep_units_when_deps_excluded() {
         let opts = ScanOpts {
             include_deps: false,
             ..Default::default()
@@ -330,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_sums_repeated_units_and_workspace_wins() {
+    fn test_normalize_sums_repeated_units_and_workspace_wins() {
         let with_deps = ScanOpts {
             include_deps: true,
             ..Default::default()
@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_recomputes_totals_from_units() {
+    fn test_normalize_recomputes_totals_from_units() {
         let opts = ScanOpts {
             include_deps: true,
             ..Default::default()
@@ -435,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_overrides_scope_with_host_scope() {
+    fn test_normalize_overrides_scope_with_host_scope() {
         let opts = ScanOpts {
             features: vec!["hostfeat".into()],
             ..Default::default()
@@ -462,7 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_overrides_analyzer_id_with_host_id() {
+    fn test_normalize_overrides_analyzer_id_with_host_id() {
         let opts = ScanOpts::default();
         let out = normalize(
             "host",
@@ -473,7 +473,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_preserves_reported_tool_version_and_language() {
+    fn test_normalize_preserves_reported_tool_version_and_language() {
         let opts = ScanOpts::default();
         let out = normalize(
             "host",
@@ -485,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    fn scan_normalizes_a_library_analyzer() {
+    fn test_scan_normalizes_a_library_analyzer() {
         struct Library;
         impl Analyzer for Library {
             fn id(&self) -> &str {

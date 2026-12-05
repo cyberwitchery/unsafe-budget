@@ -63,7 +63,7 @@ fn read_if_exists(path: &Path) -> String {
 }
 
 #[test]
-fn default_version_follows_the_action_checkout_without_querying_releases() {
+fn test_default_version_follows_the_action_checkout_without_querying_releases() {
     for (manifest, expected) in [
         (include_str!("../Cargo.toml"), env!("CARGO_PKG_VERSION")),
         (
@@ -79,7 +79,7 @@ fn default_version_follows_the_action_checkout_without_querying_releases() {
 }
 
 #[test]
-fn explicit_versions_and_latest_remain_available() {
+fn test_explicit_versions_and_latest_remain_available() {
     for (version, expected, expected_calls) in [
         ("v0.5.1", "v0.5.1", ""),
         (
@@ -96,7 +96,7 @@ fn explicit_versions_and_latest_remain_available() {
 }
 
 #[test]
-fn latest_fails_without_emitting_a_tag_when_the_api_fails_or_returns_empty() {
+fn test_latest_fails_without_emitting_a_tag_when_the_api_fails_or_returns_empty() {
     for gh_body in ["exit 1", "exit 0"] {
         let (output, tag, calls) = resolve_version("", "latest", gh_body);
         assert!(!output.status.success(), "{output:?}");
@@ -106,7 +106,7 @@ fn latest_fails_without_emitting_a_tag_when_the_api_fails_or_returns_empty() {
 }
 
 #[test]
-fn default_fails_if_the_action_has_no_package_version() {
+fn test_default_fails_if_the_action_has_no_package_version() {
     let (output, tag, calls) = resolve_version(
         "[package]\nname = \"unsafe-budget\"\n\n[dependencies.other]\nversion = \"1.0\"\n",
         "",

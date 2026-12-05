@@ -260,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn run_tool_errors_name_the_analyzer_and_command() {
+    fn test_run_tool_errors_name_the_analyzer_and_command() {
         let _lock = test_spawn_guard();
         let command = |program: &str, args: &[&str]| {
             let mut cmd = Command::new(program);
@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn finish_drain_turns_a_panicked_thread_into_an_error() {
+    fn test_finish_drain_turns_a_panicked_thread_into_an_error() {
         let panicked: std::thread::Result<io::Result<Vec<u8>>> = Err(Box::new("boom"));
         let err = finish_drain(panicked, "stderr").unwrap_err();
         assert!(err.to_string().contains("stderr"), "{err}");
@@ -344,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn completed_arm_propagates_a_failed_drain() {
+    fn test_completed_arm_propagates_a_failed_drain() {
         let _lock = test_spawn_guard();
         for stream in ["stdout", "stderr"] {
             let failing =
@@ -366,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn completed_arm_returns_each_stream_in_its_own_field() {
+    fn test_completed_arm_returns_each_stream_in_its_own_field() {
         let _lock = test_spawn_guard();
         let mut child = spawn_immediate_child();
         let run = wait_and_drain(
@@ -387,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn timed_out_arm_discards_a_failed_drain() {
+    fn test_timed_out_arm_discards_a_failed_drain() {
         let _lock = test_spawn_guard();
         let mut cmd = Command::new("sleep");
         cmd.arg("60").stdout(Stdio::null()).stderr(Stdio::null());
@@ -408,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn no_timeout_runs_to_completion() {
+    fn test_no_timeout_runs_to_completion() {
         // shared spawn lock: keep this subprocess's fork from overlapping a
         // concurrent script write in another test module (ETXTBSY).
         let _lock = test_spawn_guard();
@@ -424,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn completes_within_timeout() {
+    fn test_completes_within_timeout() {
         let _lock = test_spawn_guard();
         // invoke the binary directly (no shell) to avoid ETXTBSY under
         // cargo-llvm-cov and orphaned children holding the pipes open.
@@ -440,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn timeout_kills_slow_process() {
+    fn test_timeout_kills_slow_process() {
         let _lock = test_spawn_guard();
         // invoke `sleep` directly rather than via `/bin/sh -c`: a shell may fork
         // sleep as a child, and killing only the shell would orphan sleep
@@ -458,7 +458,7 @@ mod tests {
     // reap the whole process tree, not just the direct child.
     #[cfg(unix)]
     #[test]
-    fn timeout_kills_whole_process_tree_promptly() {
+    fn test_timeout_kills_whole_process_tree_promptly() {
         use std::time::Instant;
 
         let _lock = test_spawn_guard();

@@ -137,7 +137,7 @@ fn unsafe_budget() -> &'static OsStr {
 }
 
 #[test]
-fn accept_unsafe_pushes_the_artifact_lock_once_accepted() {
+fn test_accept_unsafe_pushes_the_artifact_lock_once_accepted() {
     let artifact = LOCK.replace("unsafe_count = 2", "unsafe_count = 3");
     let fixture = Fixture::new(&artifact);
 
@@ -168,7 +168,7 @@ fn accept_unsafe_pushes_the_artifact_lock_once_accepted() {
 }
 
 #[test]
-fn accept_unsafe_refuses_what_it_cannot_accept() {
+fn test_accept_unsafe_refuses_what_it_cannot_accept() {
     let relaid = r#"analyzer_id="rustc_unsafe_lint"
 tool_version   =   "0.6.0"
 units = [ { unsafe_count = 2, name = "member", kind = "workspace" } ]

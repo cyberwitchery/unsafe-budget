@@ -142,7 +142,7 @@ mod tests {
     use clap::error::ErrorKind;
 
     #[test]
-    fn include_deps_and_no_deps_flags() {
+    fn test_include_deps_and_no_deps_flags() {
         // flags -> Ok((include_deps, no_deps)), or the parse error
         type Case<'a> = (&'a [&'a str], Result<(bool, bool), ErrorKind>);
         let cases: [Case; 6] = [
@@ -175,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn plugins_format_has_no_sarif() {
+    fn test_plugins_format_has_no_sarif() {
         for (format, expected) in [
             ("text", Ok(())),
             ("JSON", Ok(())),
