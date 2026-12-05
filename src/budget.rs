@@ -239,6 +239,7 @@ fn compute_deltas(scan: &ScanResult, baseline: &Baseline) -> HashMap<String, i64
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Warnings;
     use crate::model::{Occurrence, Scope, Totals};
     use crate::test_support::scan_result;
     use std::path::PathBuf;
@@ -297,7 +298,7 @@ mod tests {
                 workspace: [("my_crate".into(), 10)].into_iter().collect(),
                 deps: HashMap::new(),
             }),
-            warnings: Some(crate::config::Warnings { threshold: 1.1 }),
+            warnings: Some(Warnings { threshold: 1.1 }),
             ..Config::default()
         };
 
@@ -503,7 +504,7 @@ mod tests {
             let config = Config {
                 mode: Mode::Caps,
                 caps: Some(caps),
-                warnings: Some(crate::config::Warnings { threshold: 0.8 }),
+                warnings: Some(Warnings { threshold: 0.8 }),
                 ..Config::default()
             };
             let scan = scan_result(&[(unit, UnitKind::Workspace, count)], vec![]);

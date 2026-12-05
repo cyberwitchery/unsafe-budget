@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use crate::model::{CheckResult, Occurrence, ScanResult};
+use crate::model::{CheckResult, Occurrence, ParseWarning, ScanResult, Unit};
 use serde_sarif::sarif;
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -134,7 +134,7 @@ fn make_run(
     tool: sarif::Tool,
     results: Vec<sarif::Result>,
     language: &str,
-    units: &[crate::model::Unit],
+    units: &[Unit],
 ) -> sarif::Run {
     let mut fields = serde_json::Map::new();
     fields.insert(
@@ -182,10 +182,7 @@ fn make_rule((id, text): (&str, &str)) -> sarif::ReportingDescriptor {
         .build()
 }
 
-fn append_parse_warning_results(
-    results: &mut Vec<Placed>,
-    warnings: &[crate::model::ParseWarning],
-) {
+fn append_parse_warning_results(results: &mut Vec<Placed>, warnings: &[ParseWarning]) {
     for w in warnings {
         results.push((
             None,
@@ -266,7 +263,7 @@ fn encode_segments<'a>(segments: impl Iterator<Item = &'a str>) -> String {
     out
 }
 
-fn make_location(occ: &crate::model::Occurrence) -> sarif::Location {
+fn make_location(occ: &Occurrence) -> sarif::Location {
     let mut physical = sarif::PhysicalLocation::builder()
         .artifact_location(
             sarif::ArtifactLocation::builder()
@@ -285,7 +282,7 @@ fn make_location(occ: &crate::model::Occurrence) -> sarif::Location {
 }
 
 /// the region of an occurrence, leaving out an unknown (0) line or column.
-fn make_region(occ: &crate::model::Occurrence) -> Option<sarif::Region> {
+fn make_region(occ: &Occurrence) -> Option<sarif::Region> {
     let known = |n: u32| (n > 0).then_some(i64::from(n));
     let mut region = sarif::Region::builder()
         .start_line(known(occ.line)?)
@@ -981,7 +978,7 @@ mod tests {
         ];
         let mut scan = scan_of(details.iter().rev().cloned().collect());
         scan.parse_warnings = ["warning b", "warning a"]
-            .map(|message| crate::model::ParseWarning {
+            .map(|message| ParseWarning {
                 message: message.into(),
             })
             .into();
@@ -1028,11 +1025,11 @@ mod tests {
     fn test_scan_to_sarif_with_parse_warnings() {
         let mut scan = scan_of(vec![]);
         scan.parse_warnings = vec![
-            crate::model::ParseWarning {
+            ParseWarning {
                 message: "go-geiger: skipping line with unparseable line number: foo:abc:1: x"
                     .into(),
             },
-            crate::model::ParseWarning {
+            ParseWarning {
                 message: "go-geiger: skipping line with unparseable column number: foo:1:xyz: x"
                     .into(),
             },
@@ -1058,7 +1055,7 @@ mod tests {
     #[test]
     fn test_check_to_sarif_with_parse_warnings() {
         let mut scan = scan_of(vec![]);
-        scan.parse_warnings = vec![crate::model::ParseWarning {
+        scan.parse_warnings = vec![ParseWarning {
             message: "go-geiger: test warning".into(),
         }];
 

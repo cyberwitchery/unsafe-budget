@@ -455,6 +455,8 @@ fn infer_language(tool_name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Totals;
+    use crate::sarif::{check_to_sarif, scan_to_sarif};
     use serde_sarif::sarif;
 
     #[test]
@@ -639,7 +641,7 @@ mod tests {
             &round_trip_opts(),
         )
         .unwrap();
-        let own = crate::sarif::scan_to_sarif(&scan);
+        let own = scan_to_sarif(&scan);
         let result = convert_sarif(&own, &filtered(&["something_else"])).unwrap();
         assert_eq!(result.totals.workspace_unsafe, 1);
     }
@@ -842,7 +844,7 @@ mod tests {
         };
         let recorded = |result| {
             let scan = convert_sarif(&make_sarif(vec![result]), &round_trip_opts()).unwrap();
-            crate::sarif::scan_to_sarif(&scan).runs.remove(0)
+            scan_to_sarif(&scan).runs.remove(0)
         };
         let orders = [
             ("dependency first", make_sarif(vec![dependency(), member()])),
@@ -896,7 +898,7 @@ mod tests {
             unsafe_count: 1,
         }];
         let scan = ScanResult::from_parts("rustc_unsafe_lint", "rust", &opts, units, vec![]);
-        let recorded = crate::sarif::scan_to_sarif(&scan).runs.remove(0);
+        let recorded = scan_to_sarif(&scan).runs.remove(0);
         let derived = make_run(
             "clippy",
             vec![make_sarif_result("foo/src/lib.rs", 7, 5, "member")],
@@ -1065,7 +1067,7 @@ mod tests {
         }];
         let scan = ScanResult::from_parts("sarif", "rust", &opts, units, details.clone());
 
-        let json = serde_json::to_string(&crate::sarif::scan_to_sarif(&scan)).unwrap();
+        let json = serde_json::to_string(&scan_to_sarif(&scan)).unwrap();
         let back = convert_sarif(&serde_json::from_str(&json).unwrap(), &opts).unwrap();
 
         assert_eq!(back.details, details);
@@ -1329,10 +1331,10 @@ mod tests {
             details,
         );
         scan.parse_warnings = vec![
-            crate::model::ParseWarning {
+            ParseWarning {
                 message: "malformed output line 3: 'garbage'".into(),
             },
-            crate::model::ParseWarning {
+            ParseWarning {
                 message: "could not determine package for /tmp/x.go".into(),
             },
         ];
@@ -1355,7 +1357,7 @@ mod tests {
     fn test_own_sarif_round_trip_preserves_the_scan() {
         let scan = round_trip_fixture();
         let opts = round_trip_opts();
-        let back = reread(&crate::sarif::scan_to_sarif(&scan), &opts);
+        let back = reread(&scan_to_sarif(&scan), &opts);
         assert_round_trip(&back, &scan);
     }
 
@@ -1404,7 +1406,7 @@ mod tests {
             scan: scan.clone(),
         };
         let opts = round_trip_opts();
-        let back = reread(&crate::sarif::check_to_sarif(&check), &opts);
+        let back = reread(&check_to_sarif(&check), &opts);
         assert_round_trip(&back, &scan);
     }
 
@@ -1417,7 +1419,7 @@ mod tests {
             unsafe_count: 7,
         }];
         let scan = ScanResult::from_parts("cargo_geiger", "rust", &opts, units, vec![]);
-        let back = reread(&crate::sarif::scan_to_sarif(&scan), &opts);
+        let back = reread(&scan_to_sarif(&scan), &opts);
 
         assert_eq!(back.units, scan.units);
         assert_eq!(back.totals.workspace_unsafe, 7);
@@ -1426,7 +1428,7 @@ mod tests {
             tool_version: "0.1.0".into(),
             analyzer_id: "sarif".into(),
             scope: back.scope.clone(),
-            totals: crate::model::Totals::default(),
+            totals: Totals::default(),
             units: vec![crate::config::BaselineUnit {
                 name: "geiger_pkg".into(),
                 kind: UnitKind::Workspace,
@@ -1450,7 +1452,7 @@ mod tests {
             include_deps: false,
             ..Default::default()
         };
-        let back = reread(&crate::sarif::scan_to_sarif(&scan), &opts);
+        let back = reread(&scan_to_sarif(&scan), &opts);
 
         let names: Vec<_> = back.units.iter().map(|u| u.name.as_str()).collect();
         assert_eq!(names, vec!["app", "helper"]);
@@ -1536,7 +1538,7 @@ mod tests {
             unsafe_count: details.len() as u64,
         }];
         let scan = ScanResult::from_parts("rustc_unsafe_lint", "rust", &opts, units, details);
-        let back = reread(&crate::sarif::scan_to_sarif(&scan), &opts);
+        let back = reread(&scan_to_sarif(&scan), &opts);
 
         let mut files: Vec<_> = back
             .details
