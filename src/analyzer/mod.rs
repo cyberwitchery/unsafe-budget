@@ -256,19 +256,6 @@ mod tests {
         }
     }
 
-    fn host_scope() -> Scope {
-        Scope {
-            include_deps: true,
-            features: vec![],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
-        }
-    }
-
     fn reported(
         scope: Scope,
         units: Vec<Unit>,
@@ -329,7 +316,7 @@ mod tests {
         let out = normalize(
             "host",
             &opts,
-            reported(host_scope(), units, totals, details),
+            reported(Scope::default(), units, totals, details),
         );
 
         assert_eq!(out.units.len(), 1);
@@ -402,7 +389,7 @@ mod tests {
             let out = normalize(
                 "host",
                 opts,
-                reported(host_scope(), units, Totals::default(), vec![]),
+                reported(Scope::default(), units, Totals::default(), vec![]),
             );
             let got: Vec<_> = out
                 .units
@@ -436,7 +423,11 @@ mod tests {
             deps_unsafe: 999,
             overall_unsafe: 999,
         };
-        let out = normalize("host", &opts, reported(host_scope(), units, totals, vec![]));
+        let out = normalize(
+            "host",
+            &opts,
+            reported(Scope::default(), units, totals, vec![]),
+        );
 
         assert_eq!(out.totals.workspace_unsafe, 4);
         assert_eq!(out.totals.deps_unsafe, 6);
@@ -457,7 +448,7 @@ mod tests {
             all_targets: true,
             targets: vec!["wrong-target".into()],
             manifest_path: Some("/wrong/Cargo.toml".into()),
-            sarif_rules: None,
+            ..Default::default()
         };
         let out = normalize(
             "host",
@@ -476,7 +467,7 @@ mod tests {
         let out = normalize(
             "host",
             &opts,
-            reported(host_scope(), vec![], Totals::default(), vec![]),
+            reported(Scope::default(), vec![], Totals::default(), vec![]),
         );
         assert_eq!(out.analyzer_id, "host");
     }
@@ -487,7 +478,7 @@ mod tests {
         let out = normalize(
             "host",
             &opts,
-            reported(host_scope(), vec![], Totals::default(), vec![]),
+            reported(Scope::default(), vec![], Totals::default(), vec![]),
         );
         assert_eq!(out.tool_version, "9.9.9");
         assert_eq!(out.language, "cpp");
@@ -521,7 +512,7 @@ mod tests {
                     deps_unsafe: 9,
                     overall_unsafe: 9,
                 };
-                Ok(reported(host_scope(), units, totals, vec![]))
+                Ok(reported(Scope::default(), units, totals, vec![]))
             }
         }
 

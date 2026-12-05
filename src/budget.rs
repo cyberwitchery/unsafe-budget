@@ -267,16 +267,7 @@ mod tests {
             tool_version: "0.1.0".into(),
             analyzer_id: "test".into(),
             language: "rust".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
+            scope: Scope::default(),
             units,
             totals: Totals {
                 workspace_unsafe,
@@ -293,16 +284,7 @@ mod tests {
         Baseline {
             tool_version: "0.1.0".into(),
             analyzer_id: "test".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
+            scope: Scope::default(),
             totals: Totals::default(),
             units: units
                 .into_iter()
@@ -568,25 +550,12 @@ mod tests {
         }
     }
 
-    fn make_scope() -> Scope {
-        Scope {
-            include_deps: true,
-            features: vec![],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
-        }
-    }
-
     fn make_result_with_details() -> ScanResult {
         ScanResult {
             tool_version: "0.1.0".into(),
             analyzer_id: "rustc_unsafe_lint".into(),
             language: "rust".into(),
-            scope: make_scope(),
+            scope: Scope::default(),
             units: vec![
                 Unit {
                     name: "my_crate".into(),
@@ -643,7 +612,7 @@ mod tests {
             tool_version: "0.1.0".into(),
             analyzer_id: "cargo_geiger".into(),
             language: "rust".into(),
-            scope: make_scope(),
+            scope: Scope::default(),
             units: vec![
                 Unit {
                     name: "my_crate".into(),
@@ -672,7 +641,7 @@ mod tests {
             tool_version: "0.1.0".into(),
             analyzer_id: "my_plugin".into(),
             language: "rust".into(),
-            scope: make_scope(),
+            scope: Scope::default(),
             units: vec![
                 Unit {
                     name: "plugin_crate".into(),

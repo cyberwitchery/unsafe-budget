@@ -136,6 +136,22 @@ impl From<Scope> for StoredScope {
     }
 }
 
+/// the scope of a scan without flags: dependencies included, nothing else set.
+impl Default for Scope {
+    fn default() -> Self {
+        Scope {
+            include_deps: true,
+            features: Vec::new(),
+            all_features: false,
+            no_default_features: false,
+            all_targets: false,
+            targets: Vec::new(),
+            manifest_path: None,
+            sarif_rules: None,
+        }
+    }
+}
+
 impl Scope {
     /// compare two scopes and return human-readable descriptions of fields that differ.
     ///
@@ -300,16 +316,7 @@ impl Totals {
 ///     tool_version: "0.1.0".into(),
 ///     analyzer_id: "rustc_unsafe_lint".into(),
 ///     language: "rust".into(),
-///     scope: Scope {
-///         include_deps: true,
-///         features: vec![],
-///         all_features: false,
-///         no_default_features: false,
-///         all_targets: false,
-///         targets: vec![],
-///         manifest_path: None,
-///         sarif_rules: None,
-///     },
+///     scope: Scope::default(),
 ///     units: vec![
 ///         Unit {
 ///             name: "my_crate".into(),
@@ -544,14 +551,8 @@ mod tests {
     #[test]
     fn test_scope_diff_fields_equal() {
         let a = Scope {
-            include_deps: true,
             features: vec!["f1".into()],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
+            ..Default::default()
         };
         assert!(a.diff_fields(&a.clone()).is_empty());
     }
@@ -559,14 +560,8 @@ mod tests {
     #[test]
     fn test_scope_diff_fields_all_different() {
         let baseline = Scope {
-            include_deps: true,
             features: vec!["f1".into()],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
+            ..Default::default()
         };
         let current = Scope {
             include_deps: false,
@@ -604,14 +599,8 @@ mod tests {
     #[test]
     fn test_scope_diff_fields_single_change() {
         let baseline = Scope {
-            include_deps: true,
             features: vec!["f1".into()],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
+            ..Default::default()
         };
         let mut current = baseline.clone();
         current.features = vec![];

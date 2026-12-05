@@ -462,16 +462,7 @@ mod tests {
             tool_version: "0.1.0".into(),
             analyzer_id: "test".into(),
             language: "rust".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
+            scope: Scope::default(),
             units: vec![
                 Unit {
                     name: "my_crate".into(),
