@@ -421,7 +421,8 @@ fn format_delta(delta: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Scope, Totals, UnitKind};
+    use crate::model::UnitKind;
+    use crate::test_support::scan_result;
 
     #[test]
     fn test_format_parse() {
@@ -457,37 +458,14 @@ mod tests {
         assert_eq!(format_delta(0), "0");
     }
 
-    fn make_scan_result() -> ScanResult {
-        ScanResult {
-            tool_version: "0.1.0".into(),
-            analyzer_id: "test".into(),
-            language: "rust".into(),
-            scope: Scope::default(),
-            units: vec![
-                Unit {
-                    name: "my_crate".into(),
-                    kind: UnitKind::Workspace,
-                    unsafe_count: 10,
-                },
-                Unit {
-                    name: "dep_a".into(),
-                    kind: UnitKind::Dep,
-                    unsafe_count: 5,
-                },
-            ],
-            totals: Totals {
-                workspace_unsafe: 10,
-                deps_unsafe: 5,
-                overall_unsafe: 15,
-            },
-            details: vec![],
-            parse_warnings: vec![],
-        }
-    }
+    const UNITS: &[(&str, UnitKind, u64)] = &[
+        ("my_crate", UnitKind::Workspace, 10),
+        ("dep_a", UnitKind::Dep, 5),
+    ];
 
     #[test]
     fn test_print_scan_text() {
-        let result = make_scan_result();
+        let result = scan_result(UNITS, vec![]);
         let mut buf = Vec::new();
         print_scan_text(&mut buf, &result).unwrap();
         let output = String::from_utf8(buf).unwrap();
@@ -508,7 +486,7 @@ mod tests {
             message: "go-geiger: skipping unexpected output line: x".into(),
         };
         for parse_warnings in [vec![], vec![warning]] {
-            let mut scan = make_scan_result();
+            let mut scan = scan_result(UNITS, vec![]);
             scan.units.clear();
             scan.parse_warnings = parse_warnings;
             let with_warnings = !scan.parse_warnings.is_empty();
@@ -543,7 +521,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_and_check_text_rows_line_up_with_header() {
-        let scan = make_scan_result();
+        let scan = scan_result(UNITS, vec![]);
         let mut scan_buf = Vec::new();
         print_scan_text(&mut scan_buf, &scan).unwrap();
         let check = |deltas| {
@@ -602,7 +580,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_json() {
-        let result = make_scan_result();
+        let result = scan_result(UNITS, vec![]);
         let mut buf = Vec::new();
         print_json(&mut buf, &result).unwrap();
         let output = String::from_utf8(buf).unwrap();
@@ -611,7 +589,7 @@ mod tests {
         assert_eq!(
             parsed,
             serde_json::json!({
-                "tool_version": "0.1.0",
+                "tool_version": env!("CARGO_PKG_VERSION"),
                 "analyzer_id": "test",
                 "language": "rust",
                 "scope": {
@@ -638,7 +616,7 @@ mod tests {
 
     #[test]
     fn test_print_check_text_passed() {
-        let scan = make_scan_result();
+        let scan = scan_result(UNITS, vec![]);
         let check = CheckResult {
             scan,
             violations: vec![],
@@ -658,7 +636,7 @@ mod tests {
 
     #[test]
     fn test_print_check_text_failed() {
-        let scan = make_scan_result();
+        let scan = scan_result(UNITS, vec![]);
         let check = CheckResult {
             scan,
             violations: vec![Violation {
@@ -684,7 +662,7 @@ mod tests {
 
     #[test]
     fn test_print_check_text_with_warnings() {
-        let scan = make_scan_result();
+        let scan = scan_result(UNITS, vec![]);
         let check = CheckResult {
             scan,
             violations: vec![],
@@ -821,7 +799,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_text_with_details() {
-        let mut result = make_scan_result();
+        let mut result = scan_result(UNITS, vec![]);
         result.details = make_occurrences();
 
         let mut buf = Vec::new();
@@ -839,7 +817,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_text_without_details() {
-        let result = make_scan_result();
+        let result = scan_result(UNITS, vec![]);
         let mut buf = Vec::new();
         print_scan_text(&mut buf, &result).unwrap();
         let output = String::from_utf8(buf).unwrap();
@@ -849,7 +827,7 @@ mod tests {
 
     #[test]
     fn test_print_check_text_with_details() {
-        let mut scan = make_scan_result();
+        let mut scan = scan_result(UNITS, vec![]);
         scan.details = make_occurrences();
 
         let check = CheckResult {
@@ -879,7 +857,7 @@ mod tests {
 
     #[test]
     fn test_print_check_text_without_details() {
-        let scan = make_scan_result();
+        let scan = scan_result(UNITS, vec![]);
         let check = CheckResult {
             scan,
             violations: vec![],
@@ -955,7 +933,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_text_with_parse_warnings() {
-        let mut result = make_scan_result();
+        let mut result = scan_result(UNITS, vec![]);
         result.parse_warnings = vec![ParseWarning {
             message: "go-geiger: skipping malformed line".into(),
         }];
@@ -970,7 +948,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_json_includes_parse_warnings() {
-        let mut result = make_scan_result();
+        let mut result = scan_result(UNITS, vec![]);
         result.parse_warnings = vec![ParseWarning {
             message: "go-geiger: test warning".into(),
         }];
@@ -987,7 +965,7 @@ mod tests {
 
     #[test]
     fn test_print_scan_json_omits_empty_parse_warnings() {
-        let result = make_scan_result();
+        let result = scan_result(UNITS, vec![]);
 
         let mut buf = Vec::new();
         print_json(&mut buf, &result).unwrap();

@@ -310,28 +310,21 @@ impl Totals {
 /// # example
 ///
 /// ```
-/// use unsafe_budget::model::{ScanResult, Scope, Totals, Unit, UnitKind};
+/// use unsafe_budget::model::{ScanOpts, ScanResult, Unit, UnitKind};
 ///
-/// let result = ScanResult {
-///     tool_version: "0.1.0".into(),
-///     analyzer_id: "rustc_unsafe_lint".into(),
-///     language: "rust".into(),
-///     scope: Scope::default(),
-///     units: vec![
-///         Unit {
-///             name: "my_crate".into(),
-///             kind: UnitKind::Workspace,
-///             unsafe_count: 5,
-///         },
-///     ],
-///     totals: Totals {
-///         workspace_unsafe: 5,
-///         deps_unsafe: 0,
-///         overall_unsafe: 5,
-///     },
-///     details: vec![],
-///     parse_warnings: vec![],
-/// };
+/// let units = vec![Unit {
+///     name: "my_crate".into(),
+///     kind: UnitKind::Workspace,
+///     unsafe_count: 5,
+/// }];
+/// let result = ScanResult::from_parts(
+///     "rustc_unsafe_lint",
+///     "rust",
+///     &ScanOpts::default(),
+///     units,
+///     vec![],
+/// );
+/// assert_eq!(result.totals.overall_unsafe, 5);
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanResult {

@@ -348,31 +348,9 @@ fn sort_results(mut results: Vec<Placed>) -> Vec<sarif::Result> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{
-        CheckResult, Occurrence, ScanResult, Scope, Totals, Unit, UnitKind, Violation, Warning,
-    };
+    use crate::model::{CheckResult, Occurrence, Unit, UnitKind, Violation, Warning};
+    use crate::test_support::scan_of;
     use std::path::PathBuf;
-
-    fn make_scan_result(details: Vec<Occurrence>) -> ScanResult {
-        ScanResult {
-            tool_version: "0.1.0".into(),
-            analyzer_id: "test".into(),
-            language: "rust".into(),
-            scope: Scope::default(),
-            units: vec![Unit {
-                name: "my_crate".into(),
-                kind: UnitKind::Workspace,
-                unsafe_count: details.len() as u64,
-            }],
-            totals: Totals {
-                workspace_unsafe: details.len() as u64,
-                deps_unsafe: 0,
-                overall_unsafe: details.len() as u64,
-            },
-            details,
-            parse_warnings: vec![],
-        }
-    }
 
     #[test]
     fn test_scan_to_sarif_basic() {
@@ -392,7 +370,10 @@ mod tests {
                 message: None,
             },
         ];
-        let scan = make_scan_result(details);
+        let scan = ScanResult {
+            tool_version: "0.1.0".into(),
+            ..scan_of(details)
+        };
         let sarif = scan_to_sarif(&scan);
 
         assert_eq!(
@@ -472,7 +453,7 @@ mod tests {
 
     #[test]
     fn test_scan_to_sarif_empty() {
-        let scan = make_scan_result(vec![]);
+        let scan = scan_of(vec![]);
         let sarif = scan_to_sarif(&scan);
 
         let results = sarif.runs[0].results.as_ref().unwrap();
@@ -508,7 +489,7 @@ mod tests {
                 message: Some("zeroth".into()),
             },
         ];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
         let sarif = scan_to_sarif(&scan);
 
         let results = sarif.runs[0].results.as_ref().unwrap();
@@ -522,7 +503,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_violations() {
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -582,7 +563,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_passed() {
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -613,7 +594,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_warnings() {
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -671,7 +652,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_violations_and_warnings() {
-        let scan = make_scan_result(vec![]);
+        let scan = scan_of(vec![]);
 
         let check = CheckResult {
             scan,
@@ -727,7 +708,7 @@ mod tests {
             col: 5,
             message: Some("unsafe block".into()),
         }];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
         let sarif_out = scan_to_sarif(&scan);
 
         let json = serde_json::to_string_pretty(&sarif_out).unwrap();
@@ -757,7 +738,7 @@ mod tests {
             message: None,
         };
         let check = CheckResult {
-            scan: make_scan_result(vec![
+            scan: scan_of(vec![
                 occ("src/a.rs", 0, 0),
                 occ("src/b.rs", 7, 0),
                 occ("src/c.rs", 0, 4),
@@ -804,7 +785,7 @@ mod tests {
 
     #[test]
     fn test_scan_to_sarif_records_units() {
-        let mut scan = make_scan_result(vec![]);
+        let mut scan = scan_of(vec![]);
         scan.units = vec![
             Unit {
                 name: "app".into(),
@@ -833,7 +814,7 @@ mod tests {
     #[test]
     fn test_check_to_sarif_violation_no_matching_occurrences() {
         // occurrences are for "my_crate" but violation is for "other_crate"
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -892,7 +873,7 @@ mod tests {
                 message: Some("first".into()),
             },
         ];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
 
         let check = CheckResult {
             scan,
@@ -952,7 +933,7 @@ mod tests {
             col: 5,
             message: Some("unsafe block".into()),
         }];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
 
         let check = CheckResult {
             scan,
@@ -998,7 +979,7 @@ mod tests {
             occ("b", "src/foo.rs", 0, 3, "foo.rs:0:3"),
             occ("b", "src/foo.rs", 0, 5, "foo.rs:0:5"),
         ];
-        let mut scan = make_scan_result(details.iter().rev().cloned().collect());
+        let mut scan = scan_of(details.iter().rev().cloned().collect());
         scan.parse_warnings = ["warning b", "warning a"]
             .map(|message| crate::model::ParseWarning {
                 message: message.into(),
@@ -1045,7 +1026,7 @@ mod tests {
 
     #[test]
     fn test_scan_to_sarif_with_parse_warnings() {
-        let mut scan = make_scan_result(vec![]);
+        let mut scan = scan_of(vec![]);
         scan.parse_warnings = vec![
             crate::model::ParseWarning {
                 message: "go-geiger: skipping line with unparseable line number: foo:abc:1: x"
@@ -1076,7 +1057,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_parse_warnings() {
-        let mut scan = make_scan_result(vec![]);
+        let mut scan = scan_of(vec![]);
         scan.parse_warnings = vec![crate::model::ParseWarning {
             message: "go-geiger: test warning".into(),
         }];

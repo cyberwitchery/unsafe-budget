@@ -55,3 +55,6 @@ pub mod model;
 pub mod output;
 pub mod pipeline;
 pub mod sarif;
+
+#[cfg(test)]
+mod test_support;
