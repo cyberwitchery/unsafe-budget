@@ -1,6 +1,6 @@
 # changelog
 
-## Unreleased
+## [0.6.1] - 2026-12-05
 
 - add: `lock-diff <old> <new>` compares two locks: it prints the analyzer and scope fields that differ, the tool versions and each unit whose count changed, and exits 0 when the counts match, 3 when they differ and 4 when the analyzer or scope differs. `--name-only` prints only the changed units. `scripts/accept-unsafe.sh` compares the locks with it, so it needs `unsafe-budget` on `PATH` (or `UNSAFE_BUDGET` naming it), at least as new as the release that wrote the artifact's lock. previously the script read the locks with awk, so a lock laid out differently from the committed one was refused as another scope.
 - add: `sarif_rules` in the config and `--sarif-rule` (repeatable) choose which rule ids count in sarif from other tools; unset, every result with a location counts as before. unsafe-budget's own sarif is unaffected. the lock records the rules, so `check` warns when they differ from the baseline's. in the library, `ScanOpts` and `Scope` have a new `sarif_rules` field.
