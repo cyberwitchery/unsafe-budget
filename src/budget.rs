@@ -239,70 +239,17 @@ fn compute_deltas(scan: &ScanResult, baseline: &Baseline) -> HashMap<String, i64
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Occurrence, Scope, Totals, Unit};
+    use crate::config::Warnings;
+    use crate::model::{Occurrence, Scope, Totals};
+    use crate::test_support::scan_result;
     use std::path::PathBuf;
-
-    fn make_scan(units: Vec<(&str, UnitKind, u64)>) -> ScanResult {
-        let units: Vec<Unit> = units
-            .into_iter()
-            .map(|(name, kind, count)| Unit {
-                name: name.into(),
-                kind,
-                unsafe_count: count,
-            })
-            .collect();
-
-        let workspace_unsafe: u64 = units
-            .iter()
-            .filter(|u| u.kind == UnitKind::Workspace)
-            .map(|u| u.unsafe_count)
-            .sum();
-        let deps_unsafe: u64 = units
-            .iter()
-            .filter(|u| u.kind == UnitKind::Dep)
-            .map(|u| u.unsafe_count)
-            .sum();
-
-        ScanResult {
-            tool_version: "0.1.0".into(),
-            analyzer_id: "test".into(),
-            language: "rust".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
-            units,
-            totals: Totals {
-                workspace_unsafe,
-                deps_unsafe,
-                overall_unsafe: workspace_unsafe + deps_unsafe,
-            },
-            details: vec![],
-            parse_warnings: vec![],
-        }
-    }
 
     fn make_baseline(units: Vec<(&str, UnitKind, u64)>) -> Baseline {
         use crate::config::BaselineUnit;
         Baseline {
             tool_version: "0.1.0".into(),
             analyzer_id: "test".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
+            scope: Scope::default(),
             totals: Totals::default(),
             units: units
                 .into_iter()
@@ -317,7 +264,7 @@ mod tests {
 
     #[test]
     fn test_ratchet_requires_baseline() {
-        let scan = make_scan(vec![]);
+        let scan = scan_result(&[], vec![]);
         let config = Config::default();
 
         let result = check(&scan, None, &config);
@@ -328,7 +275,7 @@ mod tests {
 
     #[test]
     fn test_caps_requires_caps_section() {
-        let scan = make_scan(vec![]);
+        let scan = scan_result(&[], vec![]);
         let config = Config {
             mode: Mode::Caps,
             caps: None,
@@ -343,7 +290,7 @@ mod tests {
 
     #[test]
     fn test_threshold_warning_invalid_threshold_fails() {
-        let scan = make_scan(vec![("my_crate", UnitKind::Workspace, 8)]);
+        let scan = scan_result(&[("my_crate", UnitKind::Workspace, 8)], vec![]);
         let config = Config {
             mode: Mode::Caps,
             caps: Some(Caps {
@@ -351,7 +298,7 @@ mod tests {
                 workspace: [("my_crate".into(), 10)].into_iter().collect(),
                 deps: HashMap::new(),
             }),
-            warnings: Some(crate::config::Warnings { threshold: 1.1 }),
+            warnings: Some(Warnings { threshold: 1.1 }),
             ..Config::default()
         };
 
@@ -429,7 +376,12 @@ mod tests {
                 ignore_units: ignore.into_iter().map(String::from).collect(),
                 ..Config::default()
             };
-            let result = check(&make_scan(scan), Some(&make_baseline(base)), &config).unwrap();
+            let result = check(
+                &scan_result(&scan, vec![]),
+                Some(&make_baseline(base)),
+                &config,
+            )
+            .unwrap();
             assert_eq!(violation_rows(&result), expected, "{name}");
             assert_eq!(result.passed, expected.is_empty(), "{name}");
             assert!(result.warnings.is_empty(), "{name}");
@@ -507,7 +459,7 @@ mod tests {
                 caps: Some(caps),
                 ..Config::default()
             };
-            let result = check(&make_scan(scan), None, &config).unwrap();
+            let result = check(&scan_result(&scan, vec![]), None, &config).unwrap();
             assert_eq!(violation_rows(&result), expected, "{name}");
             assert_eq!(result.passed, expected.is_empty(), "{name}");
             assert!(result.warnings.is_empty(), "{name}");
@@ -552,10 +504,10 @@ mod tests {
             let config = Config {
                 mode: Mode::Caps,
                 caps: Some(caps),
-                warnings: Some(crate::config::Warnings { threshold: 0.8 }),
+                warnings: Some(Warnings { threshold: 0.8 }),
                 ..Config::default()
             };
-            let scan = make_scan(vec![(unit, UnitKind::Workspace, count)]);
+            let scan = scan_result(&[(unit, UnitKind::Workspace, count)], vec![]);
             let result = check(&scan, None, &config).unwrap();
             let got: Vec<&str> = result.violations.iter().map(|v| v.unit.as_str()).collect();
             assert_eq!(got, violations, "{unit} {count}");
@@ -568,164 +520,106 @@ mod tests {
         }
     }
 
-    fn make_scope() -> Scope {
-        Scope {
-            include_deps: true,
-            features: vec![],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
-        }
-    }
-
     fn make_result_with_details() -> ScanResult {
         ScanResult {
-            tool_version: "0.1.0".into(),
             analyzer_id: "rustc_unsafe_lint".into(),
-            language: "rust".into(),
-            scope: make_scope(),
-            units: vec![
-                Unit {
-                    name: "my_crate".into(),
-                    kind: UnitKind::Workspace,
-                    unsafe_count: 3,
-                },
-                Unit {
-                    name: "other_crate".into(),
-                    kind: UnitKind::Workspace,
-                    unsafe_count: 1,
-                },
-            ],
-            totals: Totals {
-                workspace_unsafe: 4,
-                deps_unsafe: 0,
-                overall_unsafe: 4,
-            },
-            details: vec![
-                Occurrence {
-                    unit: "my_crate".into(),
-                    file: PathBuf::from("src/lib.rs"),
-                    line: 10,
-                    col: 1,
-                    message: None,
-                },
-                Occurrence {
-                    unit: "my_crate".into(),
-                    file: PathBuf::from("src/lib.rs"),
-                    line: 20,
-                    col: 1,
-                    message: None,
-                },
-                Occurrence {
-                    unit: "my_crate".into(),
-                    file: PathBuf::from("src/ffi.rs"),
-                    line: 42,
-                    col: 1,
-                    message: None,
-                },
-                Occurrence {
-                    unit: "other_crate".into(),
-                    file: PathBuf::from("other/src/lib.rs"),
-                    line: 5,
-                    col: 1,
-                    message: None,
-                },
-            ],
-            parse_warnings: vec![],
+            ..scan_result(
+                &[
+                    ("my_crate", UnitKind::Workspace, 3),
+                    ("other_crate", UnitKind::Workspace, 1),
+                ],
+                vec![
+                    Occurrence {
+                        unit: "my_crate".into(),
+                        file: PathBuf::from("src/lib.rs"),
+                        line: 10,
+                        col: 1,
+                        message: None,
+                    },
+                    Occurrence {
+                        unit: "my_crate".into(),
+                        file: PathBuf::from("src/lib.rs"),
+                        line: 20,
+                        col: 1,
+                        message: None,
+                    },
+                    Occurrence {
+                        unit: "my_crate".into(),
+                        file: PathBuf::from("src/ffi.rs"),
+                        line: 42,
+                        col: 1,
+                        message: None,
+                    },
+                    Occurrence {
+                        unit: "other_crate".into(),
+                        file: PathBuf::from("other/src/lib.rs"),
+                        line: 5,
+                        col: 1,
+                        message: None,
+                    },
+                ],
+            )
         }
     }
 
     fn make_result_without_details() -> ScanResult {
         ScanResult {
-            tool_version: "0.1.0".into(),
             analyzer_id: "cargo_geiger".into(),
-            language: "rust".into(),
-            scope: make_scope(),
-            units: vec![
-                Unit {
-                    name: "my_crate".into(),
-                    kind: UnitKind::Workspace,
-                    unsafe_count: 10,
-                },
-                Unit {
-                    name: "libc".into(),
-                    kind: UnitKind::Dep,
-                    unsafe_count: 200,
-                },
-            ],
-            totals: Totals {
-                workspace_unsafe: 10,
-                deps_unsafe: 200,
-                overall_unsafe: 210,
-            },
-            details: vec![],
-            parse_warnings: vec![],
+            ..scan_result(
+                &[
+                    ("my_crate", UnitKind::Workspace, 10),
+                    ("libc", UnitKind::Dep, 200),
+                ],
+                vec![],
+            )
         }
     }
 
     /// a plugin's self-reported counts alongside an incomplete occurrence list.
     fn make_result_with_partial_details() -> ScanResult {
         ScanResult {
-            tool_version: "0.1.0".into(),
             analyzer_id: "my_plugin".into(),
-            language: "rust".into(),
-            scope: make_scope(),
-            units: vec![
-                Unit {
-                    name: "plugin_crate".into(),
-                    kind: UnitKind::Workspace,
-                    unsafe_count: 12,
-                },
-                Unit {
-                    name: "other_crate".into(),
-                    kind: UnitKind::Workspace,
-                    unsafe_count: 1,
-                },
-            ],
-            totals: Totals {
-                workspace_unsafe: 13,
-                deps_unsafe: 0,
-                overall_unsafe: 13,
-            },
-            details: vec![
-                Occurrence {
-                    unit: "plugin_crate".into(),
-                    file: PathBuf::from("src/a.rs"),
-                    line: 1,
-                    col: 1,
-                    message: None,
-                },
-                Occurrence {
-                    unit: "plugin_crate".into(),
-                    file: PathBuf::from("src/a.rs"),
-                    line: 2,
-                    col: 1,
-                    message: None,
-                },
-                Occurrence {
-                    unit: "plugin_crate".into(),
-                    file: PathBuf::from("src/b.rs"),
-                    line: 3,
-                    col: 1,
-                    message: None,
-                },
-                Occurrence {
-                    unit: "other_crate".into(),
-                    file: PathBuf::from("other/src/lib.rs"),
-                    line: 5,
-                    col: 1,
-                    message: None,
-                },
-            ],
-            parse_warnings: vec![],
+            ..scan_result(
+                &[
+                    ("plugin_crate", UnitKind::Workspace, 12),
+                    ("other_crate", UnitKind::Workspace, 1),
+                ],
+                vec![
+                    Occurrence {
+                        unit: "plugin_crate".into(),
+                        file: PathBuf::from("src/a.rs"),
+                        line: 1,
+                        col: 1,
+                        message: None,
+                    },
+                    Occurrence {
+                        unit: "plugin_crate".into(),
+                        file: PathBuf::from("src/a.rs"),
+                        line: 2,
+                        col: 1,
+                        message: None,
+                    },
+                    Occurrence {
+                        unit: "plugin_crate".into(),
+                        file: PathBuf::from("src/b.rs"),
+                        line: 3,
+                        col: 1,
+                        message: None,
+                    },
+                    Occurrence {
+                        unit: "other_crate".into(),
+                        file: PathBuf::from("other/src/lib.rs"),
+                        line: 5,
+                        col: 1,
+                        message: None,
+                    },
+                ],
+            )
         }
     }
 
     #[test]
-    fn ignore_filter_no_details_preserves_counts() {
+    fn test_ignore_filter_no_details_preserves_counts() {
         // aggregate counts with no details (cargo_geiger's output shape)
         let ignore = |file: &str, line| IgnoreEntry {
             file: PathBuf::from(file),
@@ -753,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_keeps_count_of_unit_with_partial_details() {
+    fn test_ignore_filter_keeps_count_of_unit_with_partial_details() {
         let result = make_result_with_partial_details();
         let ignores = vec![IgnoreEntry {
             file: PathBuf::from("other/src/lib.rs"),
@@ -768,7 +662,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_subtracts_from_unit_with_partial_details() {
+    fn test_ignore_filter_subtracts_from_unit_with_partial_details() {
         let result = make_result_with_partial_details();
         let ignores = vec![IgnoreEntry {
             file: PathBuf::from("src/a.rs"),
@@ -784,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_saturates_when_occurrences_exceed_count() {
+    fn test_ignore_filter_saturates_when_occurrences_exceed_count() {
         let mut result = make_result_with_partial_details();
         result.units[0].unsafe_count = 2;
         let ignores = vec![
@@ -811,7 +705,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_subtraction_equals_recompute_when_details_complete() {
+    fn test_ignore_filter_subtraction_equals_recompute_when_details_complete() {
         let result = make_result_with_details();
         let ignores = vec![
             IgnoreEntry {
@@ -843,7 +737,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_recomputes_dep_totals() {
+    fn test_ignore_filter_recomputes_dep_totals() {
         let mut result = make_result_with_details();
         // add a dep unit with a detail occurrence.
         result.units.push(Unit {
@@ -874,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn check_gives_the_cli_verdict() {
+    fn test_check_gives_the_cli_verdict() {
         let mut baseline = make_baseline(vec![
             ("my_crate", UnitKind::Workspace, 2),
             ("other_crate", UnitKind::Workspace, 1),
@@ -934,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_filter_matches_file_and_line() {
+    fn test_ignore_filter_matches_file_and_line() {
         let ignore = |file: &str, line| IgnoreEntry {
             file: PathBuf::from(file),
             line,

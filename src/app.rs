@@ -208,7 +208,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn should_retain_details_keeps_machine_output_intact() {
+    fn test_should_retain_details_keeps_machine_output_intact() {
         // --details retains occurrences for every format
         assert!(should_retain_details(true, Format::Text));
         assert!(should_retain_details(true, Format::Json));
@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn timeouts_resolve_from_flags_and_config() {
+    fn test_timeouts_resolve_from_flags_and_config() {
         // --plugin-timeout bounds only plugins, never the built-in analyzers.
         // flags, config timeout, config plugin timeout -> (plugin, analyzer)
         type Case<'a> = (
@@ -271,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn sarif_rules_come_from_the_flags_or_else_the_config() {
+    fn test_sarif_rules_come_from_the_flags_or_else_the_config() {
         let rules = |names: &[&str]| Some(names.iter().map(|n| n.to_string()).collect());
         // flags, config -> resolved
         type Case<'a> = (&'a [&'a str], Option<Vec<String>>, Option<Vec<String>>);

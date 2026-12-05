@@ -390,16 +390,7 @@ line = 7
         let baseline = Baseline {
             tool_version: "0.1.0".into(),
             analyzer_id: "rustc_unsafe_lint".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
+            scope: Scope::default(),
             totals: Totals {
                 workspace_unsafe: 10,
                 deps_unsafe: 20,
@@ -602,16 +593,7 @@ threshold = 0.8
         let baseline = Baseline {
             tool_version: "0.1.0".into(),
             analyzer_id: "test".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
+            scope: Scope::default(),
             totals: Totals::default(),
             units: vec![BaselineUnit {
                 name: "my_crate".into(),

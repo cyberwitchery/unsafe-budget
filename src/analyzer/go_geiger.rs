@@ -180,6 +180,7 @@ fn package_kind(package: &str, workspace: &HashSet<String>) -> UnitKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analyzer::test_spawn_guard;
 
     const MULTI_PACKAGE: &[u8] = include_bytes!("../../tests/fixtures/go_geiger/mp.out");
     const X_SYS_UNIX: &[u8] = include_bytes!("../../tests/fixtures/go_geiger/rw.out");
@@ -323,7 +324,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn test_run_tool_fails_on_a_non_zero_exit_that_printed_output() {
-        let _guard = crate::analyzer::test_spawn_guard();
+        let _guard = test_spawn_guard();
         let mut cmd = Command::new("sh");
         cmd.args(["-c", "echo 'unknown flag: --bogus'; exit 1"]);
         let err = run_tool(&mut cmd, Path::new(""), "go-geiger", &ScanOpts::default()).unwrap_err();

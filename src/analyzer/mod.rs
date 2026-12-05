@@ -256,19 +256,6 @@ mod tests {
         }
     }
 
-    fn host_scope() -> Scope {
-        Scope {
-            include_deps: true,
-            features: vec![],
-            all_features: false,
-            no_default_features: false,
-            all_targets: false,
-            targets: vec![],
-            manifest_path: None,
-            sarif_rules: None,
-        }
-    }
-
     fn reported(
         scope: Scope,
         units: Vec<Unit>,
@@ -288,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_drops_dep_units_when_deps_excluded() {
+    fn test_normalize_drops_dep_units_when_deps_excluded() {
         let opts = ScanOpts {
             include_deps: false,
             ..Default::default()
@@ -329,7 +316,7 @@ mod tests {
         let out = normalize(
             "host",
             &opts,
-            reported(host_scope(), units, totals, details),
+            reported(Scope::default(), units, totals, details),
         );
 
         assert_eq!(out.units.len(), 1);
@@ -343,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_sums_repeated_units_and_workspace_wins() {
+    fn test_normalize_sums_repeated_units_and_workspace_wins() {
         let with_deps = ScanOpts {
             include_deps: true,
             ..Default::default()
@@ -402,7 +389,7 @@ mod tests {
             let out = normalize(
                 "host",
                 opts,
-                reported(host_scope(), units, Totals::default(), vec![]),
+                reported(Scope::default(), units, Totals::default(), vec![]),
             );
             let got: Vec<_> = out
                 .units
@@ -414,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_recomputes_totals_from_units() {
+    fn test_normalize_recomputes_totals_from_units() {
         let opts = ScanOpts {
             include_deps: true,
             ..Default::default()
@@ -436,7 +423,11 @@ mod tests {
             deps_unsafe: 999,
             overall_unsafe: 999,
         };
-        let out = normalize("host", &opts, reported(host_scope(), units, totals, vec![]));
+        let out = normalize(
+            "host",
+            &opts,
+            reported(Scope::default(), units, totals, vec![]),
+        );
 
         assert_eq!(out.totals.workspace_unsafe, 4);
         assert_eq!(out.totals.deps_unsafe, 6);
@@ -444,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_overrides_scope_with_host_scope() {
+    fn test_normalize_overrides_scope_with_host_scope() {
         let opts = ScanOpts {
             features: vec!["hostfeat".into()],
             ..Default::default()
@@ -457,7 +448,7 @@ mod tests {
             all_targets: true,
             targets: vec!["wrong-target".into()],
             manifest_path: Some("/wrong/Cargo.toml".into()),
-            sarif_rules: None,
+            ..Default::default()
         };
         let out = normalize(
             "host",
@@ -471,30 +462,30 @@ mod tests {
     }
 
     #[test]
-    fn normalize_overrides_analyzer_id_with_host_id() {
+    fn test_normalize_overrides_analyzer_id_with_host_id() {
         let opts = ScanOpts::default();
         let out = normalize(
             "host",
             &opts,
-            reported(host_scope(), vec![], Totals::default(), vec![]),
+            reported(Scope::default(), vec![], Totals::default(), vec![]),
         );
         assert_eq!(out.analyzer_id, "host");
     }
 
     #[test]
-    fn normalize_preserves_reported_tool_version_and_language() {
+    fn test_normalize_preserves_reported_tool_version_and_language() {
         let opts = ScanOpts::default();
         let out = normalize(
             "host",
             &opts,
-            reported(host_scope(), vec![], Totals::default(), vec![]),
+            reported(Scope::default(), vec![], Totals::default(), vec![]),
         );
         assert_eq!(out.tool_version, "9.9.9");
         assert_eq!(out.language, "cpp");
     }
 
     #[test]
-    fn scan_normalizes_a_library_analyzer() {
+    fn test_scan_normalizes_a_library_analyzer() {
         struct Library;
         impl Analyzer for Library {
             fn id(&self) -> &str {
@@ -521,7 +512,7 @@ mod tests {
                     deps_unsafe: 9,
                     overall_unsafe: 9,
                 };
-                Ok(reported(host_scope(), units, totals, vec![]))
+                Ok(reported(Scope::default(), units, totals, vec![]))
             }
         }
 

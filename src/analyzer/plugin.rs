@@ -206,7 +206,7 @@ mod tests {
     // --- is_executable ---
 
     #[test]
-    fn is_executable_needs_any_execute_bit_on_a_file() {
+    fn test_is_executable_needs_any_execute_bit_on_a_file() {
         let tmp = TempDir::new().unwrap();
         let dir = tmp.path().join("subdir");
         fs::create_dir(&dir).unwrap();
@@ -235,7 +235,7 @@ mod tests {
     // --- probe_plugin_language ---
 
     #[test]
-    fn probe_parses_language_from_info_json() {
+    fn test_probe_parses_language_from_info_json() {
         let _lock = test_spawn_guard();
         let tmp = TempDir::new().unwrap();
         let p = make_script(tmp.path(), "plugin", r#"echo '{"language":"python"}'"#);
@@ -243,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn probe_returns_none_when_info_is_unusable() {
+    fn test_probe_returns_none_when_info_is_unusable() {
         let _lock = test_spawn_guard();
         let tmp = TempDir::new().unwrap();
         let cases = [
@@ -260,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn probe_times_out_slow_plugin() {
+    fn test_probe_times_out_slow_plugin() {
         // serialize spawns to avoid the ETXTBSY fork-race (see the run_plugin
         // timeout tests below).
         let _lock = test_spawn_guard();
@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn probe_fast_plugin_completes_within_timeout() {
+    fn test_probe_fast_plugin_completes_within_timeout() {
         let _lock = test_spawn_guard();
         // a plugin that answers immediately finishes well inside the deadline,
         // so a set timeout does not interfere with a normal probe.
@@ -291,7 +291,7 @@ mod tests {
     // --- discover_plugins ---
 
     #[test]
-    fn discover_finds_plugin_in_search_path() {
+    fn test_discover_finds_plugin_in_search_path() {
         let _lock = test_spawn_guard();
         let tmp = TempDir::new().unwrap();
         make_script(
@@ -314,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn discover_finds_nothing_without_a_plugin_to_run() {
+    fn test_discover_finds_nothing_without_a_plugin_to_run() {
         let noexe = TempDir::new().unwrap();
         make_file(noexe.path(), "unsafe-budget-plugin-noexe", 0o644);
         let unprefixed = TempDir::new().unwrap();
@@ -330,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn discover_falls_back_to_unknown_language() {
+    fn test_discover_falls_back_to_unknown_language() {
         let _lock = test_spawn_guard();
         let tmp = TempDir::new().unwrap();
         make_script(tmp.path(), "unsafe-budget-plugin-bad", "exit 1");
@@ -345,7 +345,7 @@ mod tests {
     // --- run_plugin timeout ---
 
     #[test]
-    fn run_plugin_times_out_slow_plugin() {
+    fn test_run_plugin_times_out_slow_plugin() {
         // serialize with the other script-writing tests: the timeout path spawns
         // the child in its own process group (the fork path), and that fork must
         // not overlap another test's freshly-written-but-not-yet-exec'd plugin
@@ -370,7 +370,7 @@ mod tests {
     }
 
     #[test]
-    fn run_plugin_allows_fast_plugin() {
+    fn test_run_plugin_allows_fast_plugin() {
         // serialize spawns to avoid the ETXTBSY fork-race (see the slow-plugin
         // test above).
         let _lock = test_spawn_guard();
@@ -391,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn discover_returns_sorted_and_deduped() {
+    fn test_discover_returns_sorted_and_deduped() {
         let _lock = test_spawn_guard();
         let tmp1 = TempDir::new().unwrap();
         let tmp2 = TempDir::new().unwrap();
@@ -418,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn plugin_env_sets_both_dependency_variables_from_include_deps() {
+    fn test_plugin_env_sets_both_dependency_variables_from_include_deps() {
         for include_deps in [true, false] {
             let opts = ScanOpts {
                 include_deps,
@@ -443,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn run_plugin_sanitizes_output_end_to_end() {
+    fn test_run_plugin_sanitizes_output_end_to_end() {
         let _lock = test_spawn_guard();
         let tmp = TempDir::new().unwrap();
         let body = r#"cat <<'EOF'

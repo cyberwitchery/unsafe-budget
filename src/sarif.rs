@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use crate::model::{CheckResult, Occurrence, ScanResult};
+use crate::model::{CheckResult, Occurrence, ParseWarning, ScanResult, Unit};
 use serde_sarif::sarif;
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -134,7 +134,7 @@ fn make_run(
     tool: sarif::Tool,
     results: Vec<sarif::Result>,
     language: &str,
-    units: &[crate::model::Unit],
+    units: &[Unit],
 ) -> sarif::Run {
     let mut fields = serde_json::Map::new();
     fields.insert(
@@ -182,10 +182,7 @@ fn make_rule((id, text): (&str, &str)) -> sarif::ReportingDescriptor {
         .build()
 }
 
-fn append_parse_warning_results(
-    results: &mut Vec<Placed>,
-    warnings: &[crate::model::ParseWarning],
-) {
+fn append_parse_warning_results(results: &mut Vec<Placed>, warnings: &[ParseWarning]) {
     for w in warnings {
         results.push((
             None,
@@ -266,7 +263,7 @@ fn encode_segments<'a>(segments: impl Iterator<Item = &'a str>) -> String {
     out
 }
 
-fn make_location(occ: &crate::model::Occurrence) -> sarif::Location {
+fn make_location(occ: &Occurrence) -> sarif::Location {
     let mut physical = sarif::PhysicalLocation::builder()
         .artifact_location(
             sarif::ArtifactLocation::builder()
@@ -285,7 +282,7 @@ fn make_location(occ: &crate::model::Occurrence) -> sarif::Location {
 }
 
 /// the region of an occurrence, leaving out an unknown (0) line or column.
-fn make_region(occ: &crate::model::Occurrence) -> Option<sarif::Region> {
+fn make_region(occ: &Occurrence) -> Option<sarif::Region> {
     let known = |n: u32| (n > 0).then_some(i64::from(n));
     let mut region = sarif::Region::builder()
         .start_line(known(occ.line)?)
@@ -348,40 +345,9 @@ fn sort_results(mut results: Vec<Placed>) -> Vec<sarif::Result> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{
-        CheckResult, Occurrence, ScanResult, Scope, Totals, Unit, UnitKind, Violation, Warning,
-    };
+    use crate::model::{CheckResult, Occurrence, Unit, UnitKind, Violation, Warning};
+    use crate::test_support::scan_of;
     use std::path::PathBuf;
-
-    fn make_scan_result(details: Vec<Occurrence>) -> ScanResult {
-        ScanResult {
-            tool_version: "0.1.0".into(),
-            analyzer_id: "test".into(),
-            language: "rust".into(),
-            scope: Scope {
-                include_deps: true,
-                features: vec![],
-                all_features: false,
-                no_default_features: false,
-                all_targets: false,
-                targets: vec![],
-                manifest_path: None,
-                sarif_rules: None,
-            },
-            units: vec![Unit {
-                name: "my_crate".into(),
-                kind: UnitKind::Workspace,
-                unsafe_count: details.len() as u64,
-            }],
-            totals: Totals {
-                workspace_unsafe: details.len() as u64,
-                deps_unsafe: 0,
-                overall_unsafe: details.len() as u64,
-            },
-            details,
-            parse_warnings: vec![],
-        }
-    }
 
     #[test]
     fn test_scan_to_sarif_basic() {
@@ -401,7 +367,10 @@ mod tests {
                 message: None,
             },
         ];
-        let scan = make_scan_result(details);
+        let scan = ScanResult {
+            tool_version: "0.1.0".into(),
+            ..scan_of(details)
+        };
         let sarif = scan_to_sarif(&scan);
 
         assert_eq!(
@@ -481,7 +450,7 @@ mod tests {
 
     #[test]
     fn test_scan_to_sarif_empty() {
-        let scan = make_scan_result(vec![]);
+        let scan = scan_of(vec![]);
         let sarif = scan_to_sarif(&scan);
 
         let results = sarif.runs[0].results.as_ref().unwrap();
@@ -517,7 +486,7 @@ mod tests {
                 message: Some("zeroth".into()),
             },
         ];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
         let sarif = scan_to_sarif(&scan);
 
         let results = sarif.runs[0].results.as_ref().unwrap();
@@ -531,7 +500,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_violations() {
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -591,7 +560,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_passed() {
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -622,7 +591,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_warnings() {
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -680,7 +649,7 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_violations_and_warnings() {
-        let scan = make_scan_result(vec![]);
+        let scan = scan_of(vec![]);
 
         let check = CheckResult {
             scan,
@@ -736,7 +705,7 @@ mod tests {
             col: 5,
             message: Some("unsafe block".into()),
         }];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
         let sarif_out = scan_to_sarif(&scan);
 
         let json = serde_json::to_string_pretty(&sarif_out).unwrap();
@@ -766,7 +735,7 @@ mod tests {
             message: None,
         };
         let check = CheckResult {
-            scan: make_scan_result(vec![
+            scan: scan_of(vec![
                 occ("src/a.rs", 0, 0),
                 occ("src/b.rs", 7, 0),
                 occ("src/c.rs", 0, 4),
@@ -813,7 +782,7 @@ mod tests {
 
     #[test]
     fn test_scan_to_sarif_records_units() {
-        let mut scan = make_scan_result(vec![]);
+        let mut scan = scan_of(vec![]);
         scan.units = vec![
             Unit {
                 name: "app".into(),
@@ -842,7 +811,7 @@ mod tests {
     #[test]
     fn test_check_to_sarif_violation_no_matching_occurrences() {
         // occurrences are for "my_crate" but violation is for "other_crate"
-        let scan = make_scan_result(vec![Occurrence {
+        let scan = scan_of(vec![Occurrence {
             unit: "my_crate".into(),
             file: PathBuf::from("src/lib.rs"),
             line: 10,
@@ -901,7 +870,7 @@ mod tests {
                 message: Some("first".into()),
             },
         ];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
 
         let check = CheckResult {
             scan,
@@ -961,7 +930,7 @@ mod tests {
             col: 5,
             message: Some("unsafe block".into()),
         }];
-        let scan = make_scan_result(details);
+        let scan = scan_of(details);
 
         let check = CheckResult {
             scan,
@@ -1007,9 +976,9 @@ mod tests {
             occ("b", "src/foo.rs", 0, 3, "foo.rs:0:3"),
             occ("b", "src/foo.rs", 0, 5, "foo.rs:0:5"),
         ];
-        let mut scan = make_scan_result(details.iter().rev().cloned().collect());
+        let mut scan = scan_of(details.iter().rev().cloned().collect());
         scan.parse_warnings = ["warning b", "warning a"]
-            .map(|message| crate::model::ParseWarning {
+            .map(|message| ParseWarning {
                 message: message.into(),
             })
             .into();
@@ -1054,13 +1023,13 @@ mod tests {
 
     #[test]
     fn test_scan_to_sarif_with_parse_warnings() {
-        let mut scan = make_scan_result(vec![]);
+        let mut scan = scan_of(vec![]);
         scan.parse_warnings = vec![
-            crate::model::ParseWarning {
+            ParseWarning {
                 message: "go-geiger: skipping line with unparseable line number: foo:abc:1: x"
                     .into(),
             },
-            crate::model::ParseWarning {
+            ParseWarning {
                 message: "go-geiger: skipping line with unparseable column number: foo:1:xyz: x"
                     .into(),
             },
@@ -1085,8 +1054,8 @@ mod tests {
 
     #[test]
     fn test_check_to_sarif_with_parse_warnings() {
-        let mut scan = make_scan_result(vec![]);
-        scan.parse_warnings = vec![crate::model::ParseWarning {
+        let mut scan = scan_of(vec![]);
+        scan.parse_warnings = vec![ParseWarning {
             message: "go-geiger: test warning".into(),
         }];
 
