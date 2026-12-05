@@ -217,6 +217,25 @@ fn print_check_text(out: &mut impl Write, result: &CheckResult) -> io::Result<()
 
     print_totals(out, &result.scan.totals)?;
 
+    if result.scan.units.is_empty() {
+        writeln!(out, "No units found.")?;
+        return print_parse_warnings_text(out, &result.scan.parse_warnings);
+    }
+
+    print_check_units(out, result)?;
+    if !result.passed {
+        print_violations(out, &result.violations)?;
+    }
+    if !result.warnings.is_empty() {
+        print_warnings(out, &result.warnings)?;
+    }
+    print_details_text(out, &result.scan.details)?;
+    print_parse_warnings_text(out, &result.scan.parse_warnings)?;
+
+    Ok(())
+}
+
+fn print_check_units(out: &mut impl Write, result: &CheckResult) -> io::Result<()> {
     // build violation set for quick lookup
     let violation_set: HashMap<&str, &Violation> = result
         .violations
@@ -228,11 +247,6 @@ fn print_check_text(out: &mut impl Write, result: &CheckResult) -> io::Result<()
         .iter()
         .map(|w| (w.unit.as_str(), w))
         .collect();
-
-    if result.scan.units.is_empty() {
-        writeln!(out, "No units found.")?;
-        return print_parse_warnings_text(out, &result.scan.parse_warnings);
-    }
 
     // sort: violations first, then warnings, then others by count desc
     let mut units: Vec<&Unit> = result.scan.units.iter().collect();
@@ -275,42 +289,41 @@ fn print_check_text(out: &mut impl Write, result: &CheckResult) -> io::Result<()
         }
     }
 
-    if !result.passed {
-        writeln!(out)?;
-        writeln!(out, "Violations ({}):", result.violations.len())?;
-        for v in &result.violations {
-            writeln!(
-                out,
-                "  - {}: {} unsafe (budget: {}, delta: +{})",
-                v.unit, v.actual, v.baseline, v.delta
-            )?;
-        }
+    Ok(())
+}
+
+fn print_violations(out: &mut impl Write, violations: &[Violation]) -> io::Result<()> {
+    writeln!(out)?;
+    writeln!(out, "Violations ({}):", violations.len())?;
+    for v in violations {
+        writeln!(
+            out,
+            "  - {}: {} unsafe (budget: {}, delta: +{})",
+            v.unit, v.actual, v.baseline, v.delta
+        )?;
     }
+    Ok(())
+}
 
-    if !result.warnings.is_empty() {
-        writeln!(out)?;
-        writeln!(out, "Warnings ({}):", result.warnings.len())?;
-        for w in &result.warnings {
-            let pct = if w.budget == 0 {
-                0.0
-            } else {
-                (w.actual as f64 / w.budget as f64) * 100.0
-            };
-            writeln!(
-                out,
-                "  - {}: {} unsafe ({:.0}% of budget {}, remaining: {})",
-                w.unit,
-                w.actual,
-                pct,
-                w.budget,
-                w.budget.saturating_sub(w.actual)
-            )?;
-        }
+fn print_warnings(out: &mut impl Write, warnings: &[Warning]) -> io::Result<()> {
+    writeln!(out)?;
+    writeln!(out, "Warnings ({}):", warnings.len())?;
+    for w in warnings {
+        let pct = if w.budget == 0 {
+            0.0
+        } else {
+            (w.actual as f64 / w.budget as f64) * 100.0
+        };
+        writeln!(
+            out,
+            "  - {}: {} unsafe ({:.0}% of budget {}, remaining: {})",
+            w.unit,
+            w.actual,
+            pct,
+            w.budget,
+            w.budget.saturating_sub(w.actual)
+        )?;
     }
-
-    print_details_text(out, &result.scan.details)?;
-    print_parse_warnings_text(out, &result.scan.parse_warnings)?;
-
     Ok(())
 }
 
