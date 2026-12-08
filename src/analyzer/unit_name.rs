@@ -2,6 +2,9 @@
 
 use std::path::Path;
 
+/// the unit of a file or package whose name cannot be told.
+pub(crate) const UNKNOWN_UNIT: &str = "unknown";
+
 /// extract a unit name from an artifact's file path.
 ///
 /// the directory before the `src` component nearest the file names the crate
@@ -13,7 +16,7 @@ pub(crate) fn extract_unit_name(file: &str) -> String {
 
     // need at least a directory and a filename.
     if components.len() < 2 {
-        return "unknown".into();
+        return UNKNOWN_UNIT.into();
     }
 
     let dirs = &components[..components.len() - 1];

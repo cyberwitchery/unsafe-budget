@@ -1,3 +1,4 @@
+use crate::analyzer::unit_name::UNKNOWN_UNIT;
 use crate::analyzer::{manifest, process, Analyzer, RUSTC_UNSAFE_LINT};
 use crate::error::{Error, Result};
 use crate::model::{Occurrence, ScanOpts, ScanResult, Unit, UnitKind};
@@ -385,7 +386,7 @@ fn extract_package_name(package_id: &str) -> String {
     };
 
     if name.is_empty() {
-        "unknown".to_string()
+        UNKNOWN_UNIT.to_string()
     } else {
         name.to_string()
     }

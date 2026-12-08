@@ -1,5 +1,5 @@
 use crate::analyzer::process::{self, Run};
-use crate::analyzer::{normalize, Analyzer, AnalyzerInfo};
+use crate::analyzer::{normalize, Analyzer, AnalyzerInfo, UNKNOWN_LANGUAGE};
 use crate::error::{Error, Result};
 use crate::model::{ScanOpts, ScanResult};
 use std::ffi::OsStr;
@@ -72,7 +72,7 @@ pub fn discover_plugins(search_path: Option<&OsStr>, timeout: Option<u64>) -> Ve
                     if name.starts_with(PLUGIN_PREFIX) && is_executable(&path) {
                         let id = name.strip_prefix(PLUGIN_PREFIX).unwrap_or(name);
                         let language = probe_plugin_language(&path, timeout)
-                            .unwrap_or_else(|| "unknown".into());
+                            .unwrap_or_else(|| UNKNOWN_LANGUAGE.into());
                         plugins.push(AnalyzerInfo {
                             id: id.into(),
                             language,

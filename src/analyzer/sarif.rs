@@ -5,7 +5,7 @@
 //! to output from any SARIF-producing static analysis tool.
 
 use crate::analyzer::unit_name::{dependency_unit_name, extract_unit_name};
-use crate::analyzer::{Analyzer, SARIF};
+use crate::analyzer::{Analyzer, SARIF, UNKNOWN_LANGUAGE};
 use crate::error::{Error, Result};
 use crate::model::{Occurrence, ParseWarning, ScanOpts, ScanResult, Unit, UnitKind};
 use crate::sarif::{
@@ -15,6 +15,11 @@ use crate::sarif::{
 use serde_sarif::sarif::{self, Sarif};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+/// stands in for the file of a result that names none.
+const UNKNOWN_FILE: &str = "unknown";
+/// stands in for the message of a result that has none.
+const UNKNOWN_MESSAGE: &str = "unknown";
 
 pub struct SarifAnalyzer;
 
@@ -55,9 +60,15 @@ fn convert_sarif(sarif: &Sarif, opts: &ScanOpts) -> Result<ScanResult> {
         .runs
         .iter()
         .map(run_language)
-        .filter(|lang| lang != "unknown")
-        .reduce(|acc, lang| if acc == lang { acc } else { "unknown".into() })
-        .unwrap_or_else(|| "unknown".into());
+        .filter(|lang| lang != UNKNOWN_LANGUAGE)
+        .reduce(|acc, lang| {
+            if acc == lang {
+                acc
+            } else {
+                UNKNOWN_LANGUAGE.into()
+            }
+        })
+        .unwrap_or_else(|| UNKNOWN_LANGUAGE.into());
 
     // collect occurrences from *every* run: a SARIF 2.1.0 file may legitimately
     // contain multiple runs (one per tool invocation or analysis target), so
@@ -90,7 +101,7 @@ fn convert_sarif(sarif: &Sarif, opts: &ScanOpts) -> Result<ScanResult> {
                 .message
                 .text
                 .clone()
-                .unwrap_or_else(|| "unknown".into());
+                .unwrap_or_else(|| UNKNOWN_MESSAGE.into());
 
             if own_run && result.rule_id.as_deref() != Some(RULE_UNSAFE_CODE) {
                 if result.rule_id.as_deref() == Some(RULE_PARSE_WARNING) {
@@ -117,7 +128,7 @@ fn convert_sarif(sarif: &Sarif, opts: &ScanOpts) -> Result<ScanResult> {
                 let file = artifact
                     .and_then(|al| al.uri.as_deref())
                     .map(uri_to_path)
-                    .unwrap_or_else(|| "unknown".into());
+                    .unwrap_or_else(|| UNKNOWN_FILE.into());
                 let located = artifact
                     .and_then(|al| al.uri_base_id.as_deref())
                     .and_then(|id| resolve_base(run, id))
@@ -389,7 +400,7 @@ fn property_language(run: &sarif::Run) -> Option<String> {
 /// the recorded language if it is meaningful, else the driver-name heuristic.
 fn run_language(run: &sarif::Run) -> String {
     property_language(run)
-        .filter(|lang| lang != "unknown")
+        .filter(|lang| lang != UNKNOWN_LANGUAGE)
         .unwrap_or_else(|| infer_language(&run.tool.driver.name))
 }
 
@@ -448,7 +459,7 @@ fn infer_language(tool_name: &str) -> String {
     } else if lower.contains("gcc") || lower.contains("clang") {
         "c".into()
     } else {
-        "unknown".into()
+        UNKNOWN_LANGUAGE.into()
     }
 }
 

@@ -39,6 +39,9 @@ pub const CARGO_GEIGER: &str = "cargo_geiger";
 pub const GO_GEIGER: &str = "go_geiger";
 pub const SARIF: &str = "sarif";
 
+/// the language of a scan or plugin whose language cannot be told.
+pub(crate) const UNKNOWN_LANGUAGE: &str = "unknown";
+
 type Constructor = fn() -> Box<dyn Analyzer>;
 
 /// the built-in analyzers: id, language and constructor.
