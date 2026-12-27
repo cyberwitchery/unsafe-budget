@@ -2,6 +2,7 @@ use crate::analyzer::unit_name::UNKNOWN_UNIT;
 use crate::analyzer::{manifest, process, Analyzer, RUSTC_UNSAFE_LINT};
 use crate::error::{Error, Result};
 use crate::model::{Occurrence, ScanOpts, ScanResult, Unit, UnitKind};
+use cargo_metadata::diagnostic::{DiagnosticSpan, DiagnosticSpanMacroExpansion};
 use cargo_metadata::{Message, MetadataCommand, Package, PackageId};
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
@@ -296,7 +297,7 @@ fn parse_diagnostics(
     workspace_member_ids: &HashSet<PackageId>,
 ) -> Result<Vec<(Occurrence, UnitKind)>> {
     let mut occurrences = Vec::new();
-    let mut seen: HashSet<(String, PathBuf, u32, u32)> = HashSet::new();
+    let mut seen = HashSet::new();
 
     for line in stdout.lines() {
         let line = line.map_err(|e| {
@@ -323,25 +324,21 @@ fn parse_diagnostics(
                 continue;
             }
 
-            let span = diag.spans.iter().find(|s| s.is_primary);
-
-            let (file, line, col) = if let Some(span) = span {
-                (
-                    PathBuf::from(&span.file_name),
-                    span.line_start as u32,
-                    span.column_start as u32,
-                )
-            } else {
+            let Some(span) = diag.spans.iter().find(|s| s.is_primary) else {
                 continue;
             };
 
-            let unit_name = extract_package_name(&compiler_msg.package_id.repr);
-
-            let key = (unit_name.clone(), file.clone(), line, col);
-            if seen.contains(&key) {
+            let occurrence = Occurrence {
+                unit: extract_package_name(&compiler_msg.package_id.repr),
+                file: PathBuf::from(&span.file_name),
+                line: span.line_start as u32,
+                col: span.column_start as u32,
+                message: Some(format!("{}{}", diag.message, macro_calls(span))),
+            };
+            // a crate compiled twice (lib and test, host and target) repeats its diagnostics.
+            if !seen.insert(occurrence.clone()) {
                 continue;
             }
-            seen.insert(key);
 
             let kind = if workspace_member_ids.contains(&compiler_msg.package_id) {
                 UnitKind::Workspace
@@ -349,20 +346,25 @@ fn parse_diagnostics(
                 UnitKind::Dep
             };
 
-            occurrences.push((
-                Occurrence {
-                    unit: unit_name,
-                    file,
-                    line,
-                    col,
-                    message: Some(diag.message.clone()),
-                },
-                kind,
-            ));
+            occurrences.push((occurrence, kind));
         }
     }
 
     Ok(occurrences)
+}
+
+/// the macro calls `span` was expanded from, innermost first, as a suffix for its message.
+fn macro_calls(span: &DiagnosticSpan) -> String {
+    let mut calls = String::new();
+    let mut expansion = &span.expansion;
+    while let Some(DiagnosticSpanMacroExpansion { span: call, .. }) = expansion.as_deref() {
+        calls += &format!(
+            ", from the macro call at {}:{}:{}",
+            call.file_name, call.line_start, call.column_start
+        );
+        expansion = &call.expansion;
+    }
+    calls
 }
 
 /// extract the package name from a cargo package id: either a package id spec,
@@ -608,7 +610,34 @@ mod tests {
         assert_eq!(units[2].name, "zebra");
     }
 
-    fn unsafe_message(package_id: &str, file: &str) -> String {
+    type Position = (&'static str, u32, u32);
+
+    /// an `unsafe_code` message at 1:1 of `file`, from the macro `calls`, innermost first.
+    fn unsafe_message(package_id: &str, file: &str, calls: &[Position]) -> String {
+        let span = |(file, line, col): (&str, u32, u32), expansion: serde_json::Value| {
+            serde_json::json!({
+                "file_name": file,
+                "byte_start": 0,
+                "byte_end": 1,
+                "line_start": line,
+                "line_end": line,
+                "column_start": col,
+                "column_end": col + 1,
+                "is_primary": true,
+                "text": [],
+                "label": null,
+                "suggested_replacement": null,
+                "suggestion_applicability": null,
+                "expansion": expansion
+            })
+        };
+        let expansion = calls.iter().rfold(serde_json::Value::Null, |outer, &call| {
+            serde_json::json!({
+                "span": span(call, outer),
+                "macro_decl_name": "m!",
+                "def_site_span": null
+            })
+        });
         serde_json::json!({
             "reason": "compiler-message",
             "package_id": package_id,
@@ -617,21 +646,7 @@ mod tests {
                 "message": "usage of an `unsafe` block",
                 "code": {"code": "unsafe_code", "explanation": null},
                 "level": "warning",
-                "spans": [{
-                    "file_name": file,
-                    "byte_start": 0,
-                    "byte_end": 1,
-                    "line_start": 1,
-                    "line_end": 1,
-                    "column_start": 1,
-                    "column_end": 2,
-                    "is_primary": true,
-                    "text": [],
-                    "label": null,
-                    "suggested_replacement": null,
-                    "suggestion_applicability": null,
-                    "expansion": null
-                }],
+                "spans": [span((file, 1, 1), expansion)],
                 "children": [],
                 "rendered": null
             }
@@ -648,8 +663,9 @@ mod tests {
             unsafe_message(
                 "git+https://example.com/old#app2@0.1.0",
                 "/cargo/git/checkouts/old/src/lib.rs",
+                &[],
             ),
-            unsafe_message(&member.repr, "src/lib.rs"),
+            unsafe_message(&member.repr, "src/lib.rs", &[]),
         ]
         .join("\n");
 
@@ -661,6 +677,70 @@ mod tests {
         assert_eq!(
             kinds,
             [("app2", UnitKind::Dep), ("app2", UnitKind::Workspace)]
+        );
+    }
+
+    #[test]
+    fn test_parse_diagnostics_counts_a_macro_once_per_call() {
+        let parse = |diagnostics: [&[Position]; 2]| {
+            let stdout = diagnostics.map(|calls| unsafe_message("demo 0.1.0", "src/lib.rs", calls));
+            parse_diagnostics(stdout.join("\n").as_bytes(), &HashSet::new()).unwrap()
+        };
+        let inner: Position = ("src/lib.rs", 3, 5);
+        let first: Position = ("src/lib.rs", 9, 1);
+        let second: Position = ("src/lib.rs", 10, 1);
+        // the macro calls behind each of two diagnostics, innermost first -> occurrences
+        let cases: [(&str, [&[Position]; 2], usize); 8] = [
+            ("no macro, compiled twice", [&[], &[]], 1),
+            ("one call, compiled twice", [&[first], &[first]], 1),
+            ("two calls", [&[first], &[second]], 2),
+            (
+                "two calls on one line",
+                [&[first], &[("src/lib.rs", 9, 20)]],
+                2,
+            ),
+            (
+                "one position in two files",
+                [&[first], &[("src/ffi.rs", 9, 1)]],
+                2,
+            ),
+            (
+                "called by a macro called twice",
+                [&[inner, first], &[inner, second]],
+                2,
+            ),
+            (
+                "called twice by a macro",
+                [&[inner, first], &[("src/lib.rs", 3, 20), first]],
+                2,
+            ),
+            (
+                "recursive macro",
+                [&[inner, first], &[inner, inner, first]],
+                2,
+            ),
+        ];
+        for (name, diagnostics, count) in cases {
+            let occurrences = parse(diagnostics);
+            assert_eq!(occurrences.len(), count, "{name}");
+            for (occ, _) in occurrences {
+                assert_eq!(occ.file, Path::new("src/lib.rs"), "{name}");
+                assert_eq!((occ.line, occ.col), (1, 1), "{name}");
+            }
+        }
+
+        let messages: Vec<Option<String>> = parse([&[], &[inner, first]])
+            .into_iter()
+            .map(|(occ, _)| occ.message)
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "usage of an `unsafe` block",
+                "usage of an `unsafe` block, from the macro call at src/lib.rs:3:5, \
+                 from the macro call at src/lib.rs:9:1",
+            ]
+            .map(|message| Some(message.to_string()))
         );
     }
 

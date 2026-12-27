@@ -1,5 +1,9 @@
 # changelog
 
+## Unreleased
+
+- fix: the `rustc_unsafe_lint` analyzer counts unsafe code in a `macro_rules!` macro once per call, and the occurrence's message names the call. previously it counted once however often the macro was called, so `check` passed when a call was added. baselines of a project that has such calls, in its own code or a counted dependency, need `unsafe-budget update`.
+
 ## [0.6.1] - 2026-12-05
 
 - add: `lock-diff <old> <new>` compares two locks: it prints the analyzer and scope fields that differ, the tool versions and each unit whose count changed, and exits 0 when the counts match, 3 when they differ and 4 when the analyzer or scope differs. `--name-only` prints only the changed units. `scripts/accept-unsafe.sh` compares the locks with it, so it needs `unsafe-budget` on `PATH` (or `UNSAFE_BUDGET` naming it), at least as new as the release that wrote the artifact's lock. previously the script read the locks with awk, so a lock laid out differently from the committed one was refused as another scope.

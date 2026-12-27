@@ -13,6 +13,7 @@ with `--targets`, cargo passes these flags to the named targets' units only, so 
 **features**:
 - counts `unsafe` usage via compiler diagnostics
 - counts unsafe code in registry and git dependencies, and code under `#[allow(unsafe_code)]` (exempt a reviewed occurrence with `[[ignore]]` instead)
+- counts unsafe code in a crate's own `macro_rules!` macros once per call, even where the call repeats it with `$(…)*`, at its line in the macro (an `[[ignore]]` entry for that line exempts every call); rustc reports none in code from another crate's macros
 - distinguishes workspace vs dependency crates
 - provides line-level occurrence details
 - no additional tools required

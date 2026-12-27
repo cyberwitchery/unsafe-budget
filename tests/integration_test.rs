@@ -360,6 +360,54 @@ fn test_scan_keeps_the_rustflags_of_cargo_config() {
 
 #[test]
 #[ignore = "runs cargo"]
+fn test_check_counts_each_call_of_an_unsafe_macro() {
+    let tmp = tempfile::tempdir().unwrap();
+    let manifest = tmp.path().join("Cargo.toml");
+    fs::write(
+        &manifest,
+        "[package]\nname = \"calls\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    fs::create_dir(tmp.path().join("src")).unwrap();
+    let write_body = |body: &str| {
+        let lib = format!(
+            "macro_rules! read {{\n    ($p:expr) => {{ unsafe {{ *$p }} }};\n}}\n\
+             pub fn f(p: *const u8) -> u8 {{ {body} }}\n"
+        );
+        fs::write(tmp.path().join("src/lib.rs"), lib).unwrap();
+    };
+    // `--all-targets` compiles the crate twice.
+    let check = || {
+        let args = ["check", "--all-targets", "--format", "json"];
+        let output = unsafe_budget(tmp.path(), &manifest, &args)
+            .output()
+            .unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let count = result["scan"]["totals"]["workspace_unsafe"].as_u64();
+        (output.status.code(), count)
+    };
+
+    write_body("read!(p)");
+    run_ok(&mut unsafe_budget(
+        tmp.path(),
+        &manifest,
+        &["update", "--all-targets"],
+    ));
+    assert_eq!(check(), (Some(0), Some(1)));
+
+    write_body("read!(p) + read!(p)");
+    assert_eq!(check(), (Some(2), Some(2)));
+
+    fs::write(
+        tmp.path().join("unsafe-budget.toml"),
+        "[[ignore]]\nfile = \"src/lib.rs\"\nline = 2\n",
+    )
+    .unwrap();
+    assert_eq!(check(), (Some(0), Some(0)));
+}
+
+#[test]
+#[ignore = "runs cargo"]
 fn test_scan_probes_rustflags_in_the_target_dir_not_tmpdir() {
     let tmp = tempfile::tempdir().unwrap();
     let manifest = tmp.path().join("Cargo.toml");
